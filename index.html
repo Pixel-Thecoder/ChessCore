@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" class="dark scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChessCore — Your Chess. Your Engines. Your Workspace.</title>
+    <meta
+      name="description"
+      content="ChessCore is a professional, offline-first desktop chess analysis workstation. Play, analyze with UCI engines, manage PGN databases, and train your opening repertoire."
+    />
+    <meta
+      name="keywords"
+      content="ChessCore, desktop chess, chess analysis, Stockfish, UCI engines, PGN database, opening repertoire, offline chess software, open-source chess"
+    />
+    <meta name="theme-color" content="#101214" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ChessCore" />
+    <meta property="og:title" content="ChessCore — Your Chess. Your Engines. Your Workspace." />
+    <meta
+      property="og:description"
+      content="A professional, offline-first desktop chess analysis workstation. Play, analyze, organize your games, and explore openings with the engines you choose."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ChessCore — Your Chess. Your Engines. Your Workspace." />
+    <meta
+      name="twitter:description"
+      content="A professional, offline-first desktop chess analysis workstation for Windows, macOS, and Linux."
+    />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+    <!-- Fonts: Plus Jakarta Sans (Display), DM Sans (Body), JetBrains Mono (Data/Notation) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "ChessCore",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "description": "A professional, offline-first chess analysis workstation. Play, analyze, organize your games, and explore openings with compatible UCI chess engines.",
+        "featureList": [
+          "Offline-first local game analysis",
+          "Multi-engine UCI analysis",
+          "PGN game database management",
+          "Opening explorer and repertoire training",
+          "FEN position editor"
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#101214] text-[#F4F4F4] antialiased selection:bg-[#70B58B]/30 selection:text-[#F4F4F4]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
