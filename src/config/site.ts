@@ -1,6 +1,6 @@
 export interface GitHubConfig {
   isConfigured: boolean;
-  source: 'env' | 'query' | 'github-pages' | 'unconfigured';
+  source: 'env' | 'query' | 'github-pages' | 'default' | 'unconfigured';
   owner: string;
   repo: string;
   repoUrl: string | null;
@@ -10,6 +10,11 @@ export interface GitHubConfig {
   licenseUrl: string | null;
   apiReleasesUrl: string | null;
 }
+
+export const DEFAULT_GITHUB_REPOSITORY = {
+  owner: 'Pixel-Thecoder',
+  repo: 'ChessCore',
+} as const;
 
 const VALID_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 
@@ -22,6 +27,8 @@ export function sanitizeSegment(value: string | undefined | null): string {
 export interface ResolveGitHubConfigInput {
   envOwner?: string;
   envRepo?: string;
+  defaultOwner?: string;
+  defaultRepo?: string;
   hostname?: string;
   pathname?: string;
   search?: string;
@@ -70,6 +77,16 @@ export function resolveGitHubConfig(input: ResolveGitHubConfigInput = {}): GitHu
     }
   }
 
+  if (!owner || !repo) {
+    const defOwner = sanitizeSegment(input.defaultOwner);
+    const defRepo = sanitizeSegment(input.defaultRepo);
+    if (defOwner && defRepo) {
+      owner = defOwner;
+      repo = defRepo;
+      source = 'default';
+    }
+  }
+
   const isConfigured = Boolean(owner && repo);
   if (!isConfigured) {
     return {
@@ -108,6 +125,8 @@ export function getSiteGitHubConfig(): GitHubConfig {
   return resolveGitHubConfig({
     envOwner: env.VITE_GITHUB_OWNER,
     envRepo: env.VITE_GITHUB_REPO,
+    defaultOwner: DEFAULT_GITHUB_REPOSITORY.owner,
+    defaultRepo: DEFAULT_GITHUB_REPOSITORY.repo,
     hostname: hasWindow ? window.location.hostname : undefined,
     pathname: hasWindow ? window.location.pathname : undefined,
     search: hasWindow ? window.location.search : undefined,

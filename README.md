@@ -15,11 +15,11 @@ Official landing page, download portal, and documentation gateway for **ChessCor
 
 ## Configuration
 
-Set the target GitHub repository for live release fetching via environment variables (see `.env.example`):
+The site is connected to [`Pixel-Thecoder/ChessCore`](https://github.com/Pixel-Thecoder/ChessCore) by default (`src/config/site.ts`). You can override the target GitHub repository via environment variables (see `.env.example`):
 
 ```env
-VITE_GITHUB_OWNER="your-github-username-or-org"
-VITE_GITHUB_REPO="your-chesscore-repo"
+VITE_GITHUB_OWNER="Pixel-Thecoder"
+VITE_GITHUB_REPO="ChessCore"
 ```
 
 When deployed to GitHub Pages (`https://<owner>.github.io/<repo>/`), the site also detects `<owner>` and `<repo>` automatically if environment variables are omitted.

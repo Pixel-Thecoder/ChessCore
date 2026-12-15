@@ -41,6 +41,17 @@ test('resolveGitHubConfig detects GitHub Pages repo subpath', () => {
   assert.equal(cfg.repo, 'chesscore-site');
 });
 
+test('resolveGitHubConfig falls back to configured default repository when env/query/host absent', () => {
+  const cfg = resolveGitHubConfig({
+    defaultOwner: 'Pixel-Thecoder',
+    defaultRepo: 'ChessCore',
+  });
+  assert.equal(cfg.isConfigured, true);
+  assert.equal(cfg.source, 'default');
+  assert.equal(cfg.repoUrl, 'https://github.com/Pixel-Thecoder/ChessCore');
+  assert.equal(cfg.apiReleasesUrl, 'https://api.github.com/repos/Pixel-Thecoder/ChessCore/releases');
+});
+
 test('detectPlatform and detectArchitecture accurately classify user agents', () => {
   assert.equal(detectPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32'), 'windows');
   assert.equal(detectPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel'), 'macos');
