@@ -29,6 +29,7 @@ function createMainWindow() {
     minHeight: 680,
     backgroundColor: '#101214',
     autoHideMenuBar: true,
+    icon: path.join(__dirname, 'icon.png'),
     title: 'ChessCore',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

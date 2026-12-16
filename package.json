@@ -4,7 +4,8 @@
   "private": true,
   "version": "0.1.0",
   "description": "ChessCore — Offline-first chess analysis desktop workstation",
-  "author": "Pixel-Thecoder",
+  "author": "Pixel-Thecoder <pixel-thecoder@users.noreply.github.com>",
+  "homepage": "https://github.com/Pixel-Thecoder/ChessCore",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {

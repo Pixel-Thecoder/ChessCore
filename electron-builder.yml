@@ -9,6 +9,7 @@ files:
   - package.json
 asar: true
 win:
+  icon: electron/icon.png
   target:
     - target: nsis
       arch:
@@ -24,6 +25,7 @@ nsis:
 portable:
   artifactName: ChessCore-${version}-win-${arch}-portable.${ext}
 mac:
+  icon: electron/icon.png
   category: public.app-category.games
   target:
     - target: dmg
@@ -32,6 +34,8 @@ mac:
         - x64
   artifactName: ChessCore-${version}-mac-${arch}.${ext}
 linux:
+  icon: electron/icon.png
+  maintainer: Pixel-Thecoder <pixel-thecoder@users.noreply.github.com>
   category: Game
   target:
     - target: AppImage

@@ -54,7 +54,7 @@ jobs:
           - os: macos-latest
             platform: mac
             args: "--mac"
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             platform: linux
             args: "--linux"
     runs-on: ${{ matrix.os }}
@@ -111,6 +111,7 @@ jobs:
 
   publish-release:
     needs: [prepare, build-installers]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download all platform installers
@@ -121,9 +122,18 @@ jobs:
           merge-multiple: true
 
       - name: List artifacts to publish
-        run: ls -la all-installers
+        id: check_files
+        shell: bash
+        run: |
+          ls -la all-installers || true
+          if [ -z "$(ls -A all-installers 2>/dev/null)" ]; then
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "has_files=true" >> "$GITHUB_OUTPUT"
 
       - name: Attach binaries to GitHub Release
+        if: steps.check_files.outputs.has_files == 'true'
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
