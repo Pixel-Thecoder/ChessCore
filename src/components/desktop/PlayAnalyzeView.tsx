@@ -20,8 +20,19 @@ import {
   formatEvalLabel,
   type EngineAnalysisResult,
 } from '../../engine/chessEngine';
+import {
+  ENGINE_ELO_OPTIONS,
+  formatEloBadge,
+  getBuiltinEloConfig,
+  getLc0EloConfig,
+  getStockfishEloConfig,
+  pickMoveForElo,
+  type EngineEloPreset,
+} from '../../engine/eloCalibration';
+import { isLc0EnvironmentSupported, lc0Service } from '../../engine/lc0Service';
+import { stockfishService } from '../../engine/stockfishService';
 import { detectOpeningName, type SavedGameRecord } from '../../engine/openingsAndGames';
-import type { EnginePrefs } from '../../types/desktop';
+import type { EngineBackendId, EnginePrefs } from '../../types/desktop';
 import { getEvalBarWhitePercent, type PieceChar } from '../../utils/chessPreview';
 import { playBoardSound } from '../../utils/sound';
 import { ChessPieceSvg } from '../ChessIcons';
@@ -52,6 +63,7 @@ interface PlayAnalyzeViewProps {
   enginePrefs: EnginePrefs;
   loadPayload: WorkspaceLoadPayload | null;
   onSaveGame: (game: SavedGameRecord) => void;
+  onUpdateEnginePrefs?: (prefs: EnginePrefs) => void;
 }
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -85,10 +97,30 @@ function findKingSquareInCheck(chess: Chess): string | null {
   return null;
 }
 
-export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAnalyzeViewProps) {
+export function PlayAnalyzeView({
+  enginePrefs,
+  loadPayload,
+  onSaveGame,
+  onUpdateEnginePrefs,
+}: PlayAnalyzeViewProps) {
+  const isLc0Supported = isLc0EnvironmentSupported();
+  const isStockfish = enginePrefs.backend === 'stockfish';
+  const isLc0 = enginePrefs.backend === 'lc0';
+  const lc0FallingBack = isLc0 && !isLc0Supported;
+  const activeEngineLabel = isLc0
+    ? lc0FallingBack
+      ? 'Stockfish 19 (Fallback)'
+      : 'Lc0 v0.34'
+    : isStockfish
+      ? 'Stockfish 19'
+      : 'ChessCore Engine';
+
   const [playMode, setPlayMode] = useState<PlayMode>('engine');
   const [playerColor, setPlayerColor] = useState<'w' | 'b'>('w');
-  const [engineDepth, setEngineDepth] = useState<1 | 2 | 3>(enginePrefs.defaultDepth);
+  const [engineElo, setEngineElo] = useState<EngineEloPreset>(enginePrefs.elo);
+  const [stockfishDepth, setStockfishDepth] = useState<6 | 10 | 14 | 18>(enginePrefs.stockfishDepth);
+  const [lc0Nodes, setLc0Nodes] = useState<4 | 8 | 16 | 32>(enginePrefs.lc0Nodes);
+  const [builtinDepth, setBuiltinDepth] = useState<1 | 2 | 3>(enginePrefs.builtinDepth);
   const [timeControl, setTimeControl] = useState<TimeControlId>('5+0');
   const [flipped, setFlipped] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -107,14 +139,35 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
   const [analysis, setAnalysis] = useState<EngineAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const eloSuffix = formatEloBadge(engineElo);
   const [gameLabel, setGameLabel] = useState<{ white: string; black: string }>({
     white: 'You',
-    black: 'ChessCore Engine',
+    black: `${isLc0 ? 'Lc0' : isStockfish ? 'Stockfish' : 'ChessCore Engine'} (${eloSuffix})`,
   });
 
   useEffect(() => {
-    setEngineDepth(enginePrefs.defaultDepth);
-  }, [enginePrefs.defaultDepth]);
+    setEngineElo(enginePrefs.elo);
+    setStockfishDepth(enginePrefs.stockfishDepth);
+    setLc0Nodes(enginePrefs.lc0Nodes);
+    setBuiltinDepth(enginePrefs.builtinDepth);
+  }, [enginePrefs.elo, enginePrefs.stockfishDepth, enginePrefs.lc0Nodes, enginePrefs.builtinDepth]);
+
+  useEffect(() => {
+    if (playMode !== 'engine') return;
+    const baseName = isLc0
+      ? lc0FallingBack
+        ? 'Stockfish 19'
+        : 'Lc0'
+      : isStockfish
+        ? 'Stockfish'
+        : 'ChessCore Engine';
+    const engineTitle = `${baseName} (${formatEloBadge(engineElo)})`;
+    setGameLabel(
+      playerColor === 'w'
+        ? { white: 'You', black: engineTitle }
+        : { white: engineTitle, black: 'You' }
+    );
+  }, [playMode, playerColor, engineElo, isLc0, isStockfish, lc0FallingBack]);
 
   // Apply external PGN / FEN / Repertoire load requests
   useEffect(() => {
@@ -233,27 +286,68 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
     let cancelled = false;
     setIsAnalyzing(true);
 
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
-      const result = analyzePosition(activeSnapshot.fen, engineDepth, enginePrefs.multiPv);
-      if (cancelled) return;
-      setAnalysis(result);
-      setIsAnalyzing(false);
-
+    const updateSnapshotsEval = (evalValue: number) => {
       setSnapshots((prev) => {
         const target = prev[viewPly];
-        if (!target || target.evalCp === result.evalCp) return prev;
+        if (!target || target.evalCp === evalValue) return prev;
         const copy = [...prev];
-        copy[viewPly] = { ...target, evalCp: result.evalCp };
+        copy[viewPly] = { ...target, evalCp: evalValue };
         return copy;
       });
-    }, 18);
+    };
+
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+
+      if (isLc0) {
+        const result = await lc0Service.analyzeWithLc0(
+          activeSnapshot.fen,
+          lc0Nodes,
+          enginePrefs.multiPv,
+          (partial) => {
+            if (cancelled) return;
+            setAnalysis(partial);
+            updateSnapshotsEval(partial.evalCp);
+          }
+        );
+        if (cancelled) return;
+        setAnalysis(result);
+        setIsAnalyzing(false);
+        updateSnapshotsEval(result.evalCp);
+      } else if (isStockfish) {
+        const result = await stockfishService.analyzeWithStockfish(
+          activeSnapshot.fen,
+          stockfishDepth,
+          enginePrefs.multiPv,
+          (partial) => {
+            if (cancelled) return;
+            setAnalysis(partial);
+            updateSnapshotsEval(partial.evalCp);
+          }
+        );
+        if (cancelled) return;
+        setAnalysis(result);
+        setIsAnalyzing(false);
+        updateSnapshotsEval(result.evalCp);
+      } else {
+        const result = analyzePosition(activeSnapshot.fen, builtinDepth, enginePrefs.multiPv);
+        if (cancelled) return;
+        setAnalysis(result);
+        setIsAnalyzing(false);
+        updateSnapshotsEval(result.evalCp);
+      }
+    }, 25);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (isLc0) {
+        lc0Service.cancelCurrent();
+      } else if (isStockfish) {
+        stockfishService.cancelCurrent();
+      }
     };
-  }, [activeSnapshot.fen, engineDepth, enginePrefs.multiPv, viewPly]);
+  }, [activeSnapshot.fen, isLc0, isStockfish, lc0Nodes, stockfishDepth, builtinDepth, enginePrefs.multiPv, viewPly]);
 
   // Clock countdown tick (active once at least 1 move is played and game isn't over)
   useEffect(() => {
@@ -330,20 +424,62 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
     if (playMode !== 'engine' || gameStatus.over || !isViewingLive) return;
     if (liveChess.turn() === playerColor) return;
 
-    const timer = window.setTimeout(() => {
-      const res = analyzePosition(latestSnapshot.fen, engineDepth, 1);
-      if (res.bestMove) {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      let chosenMove = null;
+
+      if (isLc0 && !lc0FallingBack) {
+        const lc0Cfg = getLc0EloConfig(engineElo, lc0Nodes);
+        const res = await lc0Service.analyzeWithLc0(
+          latestSnapshot.fen,
+          lc0Cfg.nodes,
+          lc0Cfg.multiPv,
+          undefined,
+          lc0Cfg.policyTemp
+        );
+        chosenMove = lc0Cfg.useSoftPicker
+          ? pickMoveForElo(latestSnapshot.fen, res, engineElo)
+          : res.bestMove;
+      } else if (isStockfish || lc0FallingBack) {
+        const sfCfg = getStockfishEloConfig(engineElo, stockfishDepth);
+        const res = await stockfishService.analyzeWithStockfish(
+          latestSnapshot.fen,
+          sfCfg.searchDepth,
+          sfCfg.multiPv,
+          undefined,
+          {
+            limitStrength: sfCfg.limitStrength,
+            uciElo: sfCfg.uciElo,
+            skillLevel: sfCfg.skillLevel,
+          }
+        );
+        chosenMove = sfCfg.useSoftPicker
+          ? pickMoveForElo(latestSnapshot.fen, res, engineElo)
+          : res.bestMove;
+      } else {
+        const liteCfg = getBuiltinEloConfig(engineElo, builtinDepth);
+        const res = analyzePosition(latestSnapshot.fen, liteCfg.depth, liteCfg.multiPv);
+        chosenMove = liteCfg.useSoftPicker
+          ? pickMoveForElo(latestSnapshot.fen, res, engineElo)
+          : res.bestMove;
+      }
+
+      if (cancelled) return;
+      if (chosenMove) {
         applyMoveOnLiveBoard(
-          res.bestMove.from as Square,
-          res.bestMove.to as Square,
-          res.bestMove.promotion as 'q' | 'r' | 'b' | 'n' | undefined
+          chosenMove.from as Square,
+          chosenMove.to as Square,
+          chosenMove.promotion as 'q' | 'r' | 'b' | 'n' | undefined
         );
       }
-    }, 260);
+    }, 220);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playMode, playerColor, gameStatus.over, isViewingLive, latestSnapshot.fen, engineDepth]);
+  }, [playMode, playerColor, gameStatus.over, isViewingLive, latestSnapshot.fen, isLc0, lc0FallingBack, isStockfish, engineElo, lc0Nodes, stockfishDepth, builtinDepth]);
 
   const legalTargets: LegalTargetHint[] = useMemo(() => {
     if (!selectedSquare || !isViewingLive || gameStatus.over) return [];
@@ -405,11 +541,12 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
     setWhiteMs(tc.baseMs);
     setBlackMs(tc.baseMs);
     setFlipped(nextMode === 'engine' && nextColor === 'b');
+    const engineTitle = `${isLc0 ? 'Lc0' : isStockfish ? 'Stockfish' : 'ChessCore Engine'} (${formatEloBadge(engineElo)})`;
     setGameLabel(
       nextMode === 'engine'
         ? nextColor === 'w'
-          ? { white: 'You', black: 'ChessCore Engine' }
-          : { white: 'ChessCore Engine', black: 'You' }
+          ? { white: 'You', black: engineTitle }
+          : { white: engineTitle, black: 'You' }
         : { white: 'White Player', black: 'Black Player' }
     );
   };
@@ -572,18 +709,87 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
             </div>
           )}
 
+          {onUpdateEnginePrefs && (
+            <label className="flex items-center gap-1.5 rounded-lg border border-[#F4F4F4]/10 bg-[#101214] px-2.5 py-1.5 text-xs text-[#A0A6AF]">
+              <span>Engine</span>
+              <select
+                aria-label="Active chess engine"
+                value={enginePrefs.backend}
+                onChange={(e) =>
+                  onUpdateEnginePrefs({
+                    ...enginePrefs,
+                    backend: e.target.value as EngineBackendId,
+                  })
+                }
+                className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
+              >
+                <option value="stockfish" className="bg-[#181B20]">Stockfish 19</option>
+                <option value="lc0" className="bg-[#181B20]">Lc0 v0.34</option>
+                <option value="builtin" className="bg-[#181B20]">Lite</option>
+              </select>
+            </label>
+          )}
+
+          {playMode === 'engine' && (
+            <label className="flex items-center gap-1.5 rounded-lg border border-[#F4F4F4]/10 bg-[#101214] px-2.5 py-1.5 text-xs text-[#A0A6AF]">
+              <span>Elo</span>
+              <select
+                aria-label="Engine Elo rating"
+                value={engineElo}
+                onChange={(e) => {
+                  const nextElo = Number(e.target.value) as EngineEloPreset;
+                  setEngineElo(nextElo);
+                  onUpdateEnginePrefs?.({ ...enginePrefs, elo: nextElo });
+                }}
+                className="bg-transparent font-mono font-semibold text-[#70B58B] focus:outline-none"
+              >
+                {ENGINE_ELO_OPTIONS.map((opt) => (
+                  <option key={opt.elo} value={opt.elo} className="bg-[#181B20] text-[#F4F4F4]">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <label className="flex items-center gap-1.5 rounded-lg border border-[#F4F4F4]/10 bg-[#101214] px-2.5 py-1.5 text-xs text-[#A0A6AF]">
-            <span>Depth</span>
-            <select
-              aria-label="Engine search depth"
-              value={engineDepth}
-              onChange={(e) => setEngineDepth(Number(e.target.value) as 1 | 2 | 3)}
-              className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
-            >
-              <option value={1} className="bg-[#181B20]">1 (Fast)</option>
-              <option value={2} className="bg-[#181B20]">2 (Balanced)</option>
-              <option value={3} className="bg-[#181B20]">3 (Deep)</option>
-            </select>
+            <span>{isLc0 && !lc0FallingBack ? 'Nodes' : 'Depth'}</span>
+            {isLc0 && !lc0FallingBack ? (
+              <select
+                aria-label="Lc0 search nodes"
+                value={lc0Nodes}
+                onChange={(e) => setLc0Nodes(Number(e.target.value) as 4 | 8 | 16 | 32)}
+                className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
+              >
+                <option value={4} className="bg-[#181B20]">4 (Fast)</option>
+                <option value={8} className="bg-[#181B20]">8 (Balanced)</option>
+                <option value={16} className="bg-[#181B20]">16 (Deep)</option>
+                <option value={32} className="bg-[#181B20]">32 (Master)</option>
+              </select>
+            ) : isStockfish || lc0FallingBack ? (
+              <select
+                aria-label="Stockfish search depth"
+                value={stockfishDepth}
+                onChange={(e) => setStockfishDepth(Number(e.target.value) as 6 | 10 | 14 | 18)}
+                className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
+              >
+                <option value={6} className="bg-[#181B20]">6 (Fast)</option>
+                <option value={10} className="bg-[#181B20]">10 (Balanced)</option>
+                <option value={14} className="bg-[#181B20]">14 (Deep)</option>
+                <option value={18} className="bg-[#181B20]">18 (Master)</option>
+              </select>
+            ) : (
+              <select
+                aria-label="Engine search depth"
+                value={builtinDepth}
+                onChange={(e) => setBuiltinDepth(Number(e.target.value) as 1 | 2 | 3)}
+                className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
+              >
+                <option value={1} className="bg-[#181B20]">1 (Fast)</option>
+                <option value={2} className="bg-[#181B20]">2 (Balanced)</option>
+                <option value={3} className="bg-[#181B20]">3 (Deep)</option>
+              </select>
+            )}
           </label>
 
           <label className="flex items-center gap-1.5 rounded-lg border border-[#F4F4F4]/10 bg-[#101214] px-2.5 py-1.5 text-xs text-[#A0A6AF]">
@@ -790,11 +996,14 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
             <div className="flex items-center justify-between gap-3 border-b border-[#F4F4F4]/8 pb-3">
               <div className="flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-[#70B58B]" />
-                <span className="text-sm font-semibold text-[#F4F4F4]">ChessCore Engine</span>
+                <span className="text-sm font-semibold text-[#F4F4F4]">
+                  {activeEngineLabel}
+                </span>
               </div>
               <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
                 <span className="text-[#A0A6AF]">
-                  d{analysis?.depth ?? engineDepth} · {(analysis?.nodes ?? 0).toLocaleString()} nodes
+                  d{analysis?.depth ?? (isLc0 && !lc0FallingBack ? 1 : isStockfish || lc0FallingBack ? stockfishDepth : builtinDepth)} ·{' '}
+                  {(analysis?.nodes ?? 0).toLocaleString()} nodes
                 </span>
                 <span
                   className={`rounded-md px-2 py-0.5 font-semibold ${
@@ -805,6 +1014,11 @@ export function PlayAnalyzeView({ enginePrefs, loadPayload, onSaveGame }: PlayAn
                 </span>
               </div>
             </div>
+            {lc0FallingBack && (
+              <p className="mt-2 rounded-md border border-[#F4F4F4]/8 bg-[#101214] px-2.5 py-1.5 text-[11px] text-[#A0A6AF]">
+                Lc0 requires SharedArrayBuffer (enabled in ChessCore Desktop or cross-origin isolated tabs). Analyzing with Stockfish 19 instead.
+              </p>
+            )}
 
             <div className="mt-3 space-y-2">
               {(analysis?.pvLines ?? []).length === 0 ? (

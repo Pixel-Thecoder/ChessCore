@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p staged-release
-          find release -maxdepth 1 -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp {} staged-release/ \;
+          find release -maxdepth 1 -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.tar.gz" \) -exec cp {} staged-release/ \;
           ls -la staged-release
 
       - name: Upload OS installers artifact

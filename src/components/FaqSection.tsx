@@ -35,9 +35,9 @@ export function FaqSection({ releaseState }: FaqSectionProps) {
           'Yes. Core features—playing locally, running installed UCI chess engines, managing PGN game databases, studying opening repertoires, and editing FEN positions—are designed to operate offline after installation and engine setup.',
       },
       {
-        question: 'Can I use Stockfish?',
+        question: 'Can I use Stockfish or Lc0?',
         answer:
-          'Yes. ChessCore supports Stockfish when paired with a compatible native Stockfish UCI binary installed for your operating system and CPU architecture.',
+          'Yes. Stockfish 19 NNUE (WebAssembly) and Leela Chess Zero (Lc0 v0.34 WASM) are built directly into ChessCore automatically with no extra download required, and the desktop app also supports attaching custom native Stockfish, Lc0 GPU, or Torch binaries.',
       },
       {
         question: 'Can I add other engines?',

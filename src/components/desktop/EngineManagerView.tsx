@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu, FolderOpen, Play, Square, Terminal } from 'lucide-react';
+import { Check, Cpu, FolderOpen, Play, Square, Terminal } from 'lucide-react';
+import { ENGINE_ELO_OPTIONS } from '../../engine/eloCalibration';
+import { isLc0EnvironmentSupported } from '../../engine/lc0Service';
 import type { EnginePrefs } from '../../types/desktop';
 
 interface EngineManagerViewProps {
@@ -10,6 +12,7 @@ interface EngineManagerViewProps {
 export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerViewProps) {
   const desktopBridge = typeof window !== 'undefined' ? window.chessCoreDesktop : undefined;
   const isElectron = Boolean(desktopBridge?.isElectron);
+  const lc0Supported = isLc0EnvironmentSupported();
 
   const [binaryPath, setBinaryPath] = useState<string>('');
   const [uciRunning, setUciRunning] = useState(false);
@@ -74,48 +77,168 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
           Engine Manager
         </h1>
         <p className="mt-1 text-sm text-[#A0A6AF]">
-          Configure the built-in ChessCore engine or connect native UCI binaries such as Stockfish and Torch inside the desktop app.
+          Stockfish 19 and Leela Chess Zero (Lc0) are built right into ChessCore automatically—no separate download required. Tune search limits or attach custom native UCI binaries on desktop.
         </p>
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Built-in ChessCore Engine */}
+        {/* Bundled Engines (Stockfish + Built-in) */}
         <section className="rounded-xl border border-[#F4F4F4]/10 bg-[#181B20] p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Cpu className="h-5 w-5 text-[#70B58B]" />
               <h2 className="font-display text-lg font-semibold text-[#F4F4F4]">
-                ChessCore Built-in Engine
+                Bundled Chess Engines
               </h2>
             </div>
-            <span className="font-mono text-xs text-[#70B58B]">Active</span>
+            <span className="font-mono text-xs text-[#70B58B]">Pre-installed</span>
           </div>
-          <p className="mt-2 text-sm text-[#A0A6AF]">
-            Zero-dependency alpha-beta search engine with piece-square evaluation and MVV-LVA move ordering. Always available offline in both desktop and browser builds.
-          </p>
+
+          <div className="mt-4 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => onUpdatePrefs({ ...enginePrefs, backend: 'stockfish' })}
+              className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-colors ${
+                enginePrefs.backend === 'stockfish'
+                  ? 'border-[#70B58B] bg-[#70B58B]/12'
+                  : 'border-[#F4F4F4]/10 bg-[#20242A] hover:border-[#F4F4F4]/25'
+              }`}
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-sm font-semibold text-[#F4F4F4]">
+                    Stockfish 19 WASM
+                  </span>
+                  <span className="font-mono text-[11px] text-[#70B58B]">Recommended</span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[#A0A6AF]">
+                  Full Stockfish 19 NNUE engine running automatically inside a dedicated WebAssembly worker. Works offline with zero setup.
+                </p>
+              </div>
+              {enginePrefs.backend === 'stockfish' && (
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#70B58B]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onUpdatePrefs({ ...enginePrefs, backend: 'lc0' })}
+              className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-colors ${
+                enginePrefs.backend === 'lc0'
+                  ? 'border-[#70B58B] bg-[#70B58B]/12'
+                  : 'border-[#F4F4F4]/10 bg-[#20242A] hover:border-[#F4F4F4]/25'
+              }`}
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-sm font-semibold text-[#F4F4F4]">
+                    Lc0 v0.34 WASM (Leela Chess Zero)
+                  </span>
+                  <span className="font-mono text-[11px] text-[#82A9D6]">Neural Net</span>
+                  {!lc0Supported && (
+                    <span className="font-mono text-[11px] text-[#A0A6AF]">Desktop / COOP-COEP</span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[#A0A6AF]">
+                  Real Leela Chess Zero MCTS engine with an embedded t1-256x10 transformer neural network. Zero setup in ChessCore Desktop or isolated tabs.
+                </p>
+              </div>
+              {enginePrefs.backend === 'lc0' && (
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#70B58B]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onUpdatePrefs({ ...enginePrefs, backend: 'builtin' })}
+              className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-colors ${
+                enginePrefs.backend === 'builtin'
+                  ? 'border-[#70B58B] bg-[#70B58B]/12'
+                  : 'border-[#F4F4F4]/10 bg-[#20242A] hover:border-[#F4F4F4]/25'
+              }`}
+            >
+              <div>
+                <span className="font-display text-sm font-semibold text-[#F4F4F4]">
+                  ChessCore Lite Engine
+                </span>
+                <p className="mt-1 text-xs leading-relaxed text-[#A0A6AF]">
+                  Lightweight built-in alpha-beta engine ideal for casual games and instant tactical checks.
+                </p>
+              </div>
+              {enginePrefs.backend === 'builtin' && (
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#70B58B]" />
+              )}
+            </button>
+          </div>
 
           <div className="mt-5 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
-                Default Search Depth
-              </label>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {([1, 2, 3] as const).map((depth) => (
-                  <button
-                    key={depth}
-                    type="button"
-                    onClick={() => onUpdatePrefs({ ...enginePrefs, defaultDepth: depth })}
-                    className={`rounded-lg border py-2 font-mono text-xs transition-colors ${
-                      enginePrefs.defaultDepth === depth
-                        ? 'border-[#70B58B] bg-[#70B58B]/18 font-semibold text-[#70B58B]'
-                        : 'border-[#F4F4F4]/10 bg-[#20242A] text-[#A0A6AF] hover:text-[#F4F4F4]'
-                    }`}
-                  >
-                    Depth {depth}
-                  </button>
-                ))}
+            {enginePrefs.backend === 'stockfish' ? (
+              <div>
+                <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
+                  Stockfish Default Search Depth
+                </label>
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {([6, 10, 14, 18] as const).map((depth) => (
+                    <button
+                      key={depth}
+                      type="button"
+                      onClick={() => onUpdatePrefs({ ...enginePrefs, stockfishDepth: depth })}
+                      className={`rounded-lg border py-2 font-mono text-xs transition-colors ${
+                        enginePrefs.stockfishDepth === depth
+                          ? 'border-[#70B58B] bg-[#70B58B]/18 font-semibold text-[#70B58B]'
+                          : 'border-[#F4F4F4]/10 bg-[#20242A] text-[#A0A6AF] hover:text-[#F4F4F4]'
+                      }`}
+                    >
+                      d{depth}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : enginePrefs.backend === 'lc0' ? (
+              <div>
+                <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
+                  Lc0 Neural Network Search Budget
+                </label>
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {([4, 8, 16, 32] as const).map((nodes) => (
+                    <button
+                      key={nodes}
+                      type="button"
+                      onClick={() => onUpdatePrefs({ ...enginePrefs, lc0Nodes: nodes })}
+                      className={`rounded-lg border py-2 font-mono text-xs transition-colors ${
+                        enginePrefs.lc0Nodes === nodes
+                          ? 'border-[#70B58B] bg-[#70B58B]/18 font-semibold text-[#70B58B]'
+                          : 'border-[#F4F4F4]/10 bg-[#20242A] text-[#A0A6AF] hover:text-[#F4F4F4]'
+                      }`}
+                    >
+                      {nodes} nodes
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
+                  Lite Engine Default Depth
+                </label>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {([1, 2, 3] as const).map((depth) => (
+                    <button
+                      key={depth}
+                      type="button"
+                      onClick={() => onUpdatePrefs({ ...enginePrefs, builtinDepth: depth })}
+                      className={`rounded-lg border py-2 font-mono text-xs transition-colors ${
+                        enginePrefs.builtinDepth === depth
+                          ? 'border-[#70B58B] bg-[#70B58B]/18 font-semibold text-[#70B58B]'
+                          : 'border-[#F4F4F4]/10 bg-[#20242A] text-[#A0A6AF] hover:text-[#F4F4F4]'
+                      }`}
+                    >
+                      Depth {depth}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
@@ -138,6 +261,37 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
                 ))}
               </div>
             </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
+                  Opponent Elo Rating (vs Engine)
+                </label>
+                <span className="font-mono text-[11px] text-[#70B58B]">
+                  {ENGINE_ELO_OPTIONS.find((o) => o.elo === enginePrefs.elo)?.label ?? enginePrefs.elo}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                {ENGINE_ELO_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.elo}
+                    type="button"
+                    onClick={() => onUpdatePrefs({ ...enginePrefs, elo: opt.elo })}
+                    className={`rounded-lg border py-1.5 font-mono text-xs transition-colors ${
+                      enginePrefs.elo === opt.elo
+                        ? 'border-[#70B58B] bg-[#70B58B]/18 font-semibold text-[#70B58B]'
+                        : 'border-[#F4F4F4]/10 bg-[#20242A] text-[#A0A6AF] hover:text-[#F4F4F4]'
+                    }`}
+                    title={opt.label}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-[#A0A6AF]">
+                Adjusts engine move strength when playing against Stockfish 19, Lc0, or Lite. Analysis board always evaluates at full strength.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -147,18 +301,18 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
             <div className="flex items-center gap-2.5">
               <Terminal className="h-5 w-5 text-[#82A9D6]" />
               <h2 className="font-display text-lg font-semibold text-[#F4F4F4]">
-                External UCI Engine (Desktop)
+                Custom Native UCI Binary (Optional)
               </h2>
             </div>
             <span className="font-mono text-xs text-[#A0A6AF]">
-              {isElectron ? 'Electron Bridge Ready' : 'Desktop Binary Required'}
+              {isElectron ? 'Desktop IPC Ready' : 'Desktop App Only'}
             </span>
           </div>
 
           {isElectron ? (
             <div className="mt-3 space-y-4">
               <p className="text-sm text-[#A0A6AF]">
-                Select any compatible native UCI engine executable (such as Stockfish or Torch) installed on your machine.
+                Stockfish is already active by default. If you want to test an external native engine binary (such as Torch or a custom Stockfish NNUE build), select it below.
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -227,12 +381,19 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
           ) : (
             <div className="mt-3 space-y-3">
               <p className="text-sm leading-relaxed text-[#A0A6AF]">
-                Web browsers cannot spawn local OS executables directly. When running the packaged{' '}
+                Stockfish 19 WASM runs automatically in any browser with zero setup, and Lc0 v0.34 WASM runs natively inside the packaged{' '}
                 <strong className="font-medium text-[#F4F4F4]">ChessCore Desktop</strong> application
-                (Windows, macOS, or Linux), this panel lets you attach Stockfish, Torch, or any local UCI binary over native process IPC.
+                (Windows, macOS, Linux) or cross-origin isolated browser tabs. On desktop you can also attach external native UCI binaries such as Torch or GPU-accelerated Lc0 builds.
               </p>
               <div className="rounded-lg border border-[#F4F4F4]/8 bg-[#101214] p-3 font-mono text-xs text-[#A0A6AF]">
-                Protocol: Universal Chess Interface (UCI) · stdin/stdout IPC
+                Active Engine:{' '}
+                {enginePrefs.backend === 'stockfish'
+                  ? 'Stockfish 19 WASM (Built-in)'
+                  : enginePrefs.backend === 'lc0'
+                    ? lc0Supported
+                      ? 'Lc0 v0.34 WASM (Built-in)'
+                      : 'Lc0 v0.34 (Fallback to Stockfish 19 — no SharedArrayBuffer)'
+                    : 'ChessCore Lite Engine'}
               </div>
             </div>
           )}

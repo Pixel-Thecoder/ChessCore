@@ -31,9 +31,10 @@ export const PLATFORM_METADATA: Record<PlatformId, PlatformMetadata> = {
     id: 'linux',
     name: 'Linux',
     tagline: 'Modern desktop distributions',
-    formats: ['AppImage (universal)', 'DEB package (when published)', 'RPM package (when published)'],
+    formats: ['AppImage (universal, recommended)', 'DEB package (Ubuntu / Debian)', 'TAR.GZ portable archive'],
     buttonLabel: 'Download for Linux',
-    requirementsNote: '64-bit Linux desktop with standard X11 or Wayland display support. Dependencies are listed per package.',
+    requirementsNote:
+      '64-bit Linux (X11/Wayland). On Ubuntu 24.04+, install .deb via "sudo apt install ./ChessCore-*.deb" or run the universal AppImage directly.',
   },
 };
 

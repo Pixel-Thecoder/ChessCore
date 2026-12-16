@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Cpu, Database, Edit3, Globe, Swords } from 'lucide-react';
 import {
+  DEFAULT_ENGINE_ELO,
+  isEngineEloPreset,
+} from '../../engine/eloCalibration';
+import {
   SAMPLE_GAMES,
   type OpeningLine,
   type SavedGameRecord,
@@ -33,14 +37,43 @@ function loadSavedGames(): SavedGameRecord[] {
 }
 
 function loadEnginePrefs(): EnginePrefs {
-  const fallback: EnginePrefs = { defaultDepth: 2, multiPv: 3 };
+  const fallback: EnginePrefs = {
+    backend: 'stockfish',
+    elo: DEFAULT_ENGINE_ELO,
+    stockfishDepth: 10,
+    lc0Nodes: 8,
+    builtinDepth: 2,
+    multiPv: 3,
+  };
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(STORAGE_ENGINE_PREFS_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<EnginePrefs>;
     return {
-      defaultDepth: parsed.defaultDepth === 1 || parsed.defaultDepth === 2 || parsed.defaultDepth === 3 ? parsed.defaultDepth : 2,
+      backend:
+        parsed.backend === 'builtin' || parsed.backend === 'lc0' || parsed.backend === 'stockfish'
+          ? parsed.backend
+          : 'stockfish',
+      elo: isEngineEloPreset(parsed.elo) ? parsed.elo : DEFAULT_ENGINE_ELO,
+      stockfishDepth:
+        parsed.stockfishDepth === 6 ||
+        parsed.stockfishDepth === 10 ||
+        parsed.stockfishDepth === 14 ||
+        parsed.stockfishDepth === 18
+          ? parsed.stockfishDepth
+          : 10,
+      lc0Nodes:
+        parsed.lc0Nodes === 4 ||
+        parsed.lc0Nodes === 8 ||
+        parsed.lc0Nodes === 16 ||
+        parsed.lc0Nodes === 32
+          ? parsed.lc0Nodes
+          : 8,
+      builtinDepth:
+        parsed.builtinDepth === 1 || parsed.builtinDepth === 2 || parsed.builtinDepth === 3
+          ? parsed.builtinDepth
+          : 2,
       multiPv: parsed.multiPv === 1 || parsed.multiPv === 2 || parsed.multiPv === 3 ? parsed.multiPv : 3,
     };
   } catch {
@@ -180,6 +213,7 @@ export function ChessCoreApp({ onReturnToWebsite }: ChessCoreAppProps) {
             enginePrefs={enginePrefs}
             loadPayload={loadPayload}
             onSaveGame={handleSaveGame}
+            onUpdateEnginePrefs={setEnginePrefs}
           />
         )}
         {activeTab === 'database' && (

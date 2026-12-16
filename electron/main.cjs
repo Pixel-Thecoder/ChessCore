@@ -1,9 +1,54 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { spawn } = require('child_process');
 
 let mainWindow = null;
 let activeUciProcess = null;
+let localDistServer = null;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.wasm': 'application/wasm',
+  '.md': 'text/markdown; charset=utf-8',
+};
+
+function startDistServer(distDir) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      const safeRel = path.normalize(decodeURIComponent(urlPath)).replace(/^(\.\.(\/|\\|$))+/, '');
+      let filePath = path.join(distDir, safeRel === '/' || safeRel === '\\' ? 'index.html' : safeRel);
+
+      if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(distDir, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'credentialless',
+      });
+      fs.createReadStream(filePath).pipe(res);
+    });
+
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      localDistServer = server;
+      resolve(`http://127.0.0.1:${addr.port}/`);
+    });
+  });
+}
 
 function stopActiveUciEngine() {
   if (activeUciProcess) {
@@ -21,7 +66,7 @@ function stopActiveUciEngine() {
   }
 }
 
-function createMainWindow() {
+async function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1320,
     height: 860,
@@ -48,9 +93,11 @@ function createMainWindow() {
 
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
   if (devServerUrl) {
-    mainWindow.loadURL(devServerUrl);
+    await mainWindow.loadURL(devServerUrl);
   } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    const distDir = path.join(__dirname, '..', 'dist');
+    const localUrl = await startDistServer(distDir);
+    await mainWindow.loadURL(localUrl);
   }
 
   mainWindow.on('closed', () => {
@@ -169,6 +216,14 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   stopActiveUciEngine();
+  if (localDistServer) {
+    try {
+      localDistServer.close();
+    } catch {
+      // Ignore close error
+    }
+    localDistServer = null;
+  }
 });
 
 app.on('window-all-closed', () => {
