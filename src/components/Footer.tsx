@@ -81,7 +81,11 @@ export function Footer({ githubConfig, onOpenGitHubConfig, onOpenInfoModal }: Fo
         </div>
 
         <div className="mt-8 flex flex-col gap-4 text-xs text-[#A0A6AF] sm:flex-row sm:items-center sm:justify-between">
-          <p>© ChessCore. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <p>© ChessCore. All rights reserved.</p>
+            <span aria-hidden="true" className="text-[#70B58B]">·</span>
+            <p className="font-medium text-[#F4F4F4]">Powered by JNC Official</p>
+          </div>
           <div className="flex flex-wrap items-center gap-5">
             {isConfigured && githubConfig.repoUrl ? (
               <a

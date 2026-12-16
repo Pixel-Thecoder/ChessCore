@@ -197,6 +197,13 @@ export function ChessCoreApp({ onReturnToWebsite }: ChessCoreAppProps) {
           <EngineManagerView enginePrefs={enginePrefs} onUpdatePrefs={setEnginePrefs} />
         )}
       </main>
+
+      <footer className="border-t border-[#F4F4F4]/8 bg-[#101214] px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 text-xs text-[#A0A6AF]">
+          <span>ChessCore — Offline-first chess analysis workstation</span>
+          <span className="font-medium text-[#F4F4F4]">Powered by JNC Official</span>
+        </div>
+      </footer>
     </div>
   );
 }
