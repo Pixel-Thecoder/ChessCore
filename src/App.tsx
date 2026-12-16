@@ -15,6 +15,7 @@ import { FaqSection } from './components/FaqSection';
 import { ReleaseInfoSection } from './components/ReleaseInfoSection';
 import { Footer } from './components/Footer';
 import { GitHubConfigModal, LegalInfoModal } from './components/Modals';
+import { ChessCoreApp } from './components/desktop/ChessCoreApp';
 
 function getInitialDocSlug(): string {
   if (typeof window === 'undefined') return DOC_GUIDES[0].slug;
@@ -28,7 +29,19 @@ function getInitialDocSlug(): string {
   return DOC_GUIDES[0].slug;
 }
 
+function getInitialMode(): 'website' | 'app' {
+  if (typeof window === 'undefined') return 'website';
+  if (window.chessCoreDesktop?.isElectron) return 'app';
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('app') === '1' || params.get('autostart') === '1') {
+    return 'app';
+  }
+  return 'website';
+}
+
 export default function App() {
+  const [appMode, setAppMode] = useState<'website' | 'app'>(getInitialMode);
+
   const detectedPlatform = useMemo(() => {
     if (typeof navigator === 'undefined') return 'windows' as PlatformId;
     return detectPlatform(navigator.userAgent, navigator.platform);
@@ -74,6 +87,31 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  const handleLaunchApp = () => {
+    setAppMode('app');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('app', '1');
+      window.history.replaceState({}, '', url.toString());
+      window.scrollTo({ top: 0 });
+    }
+  };
+
+  const handleReturnToWebsite = () => {
+    setAppMode('website');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('app');
+      url.searchParams.delete('autostart');
+      window.history.replaceState({}, '', url.toString());
+      window.scrollTo({ top: 0 });
+    }
+  };
+
+  if (appMode === 'app') {
+    return <ChessCoreApp onReturnToWebsite={handleReturnToWebsite} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#101214] text-[#F4F4F4]">
       <a
@@ -86,12 +124,14 @@ export default function App() {
       <Header
         githubConfig={githubConfig}
         onOpenGitHubConfig={() => setGitHubModalOpen(true)}
+        onLaunchApp={handleLaunchApp}
       />
 
       <main id="main-content">
         <HeroSection
           githubConfig={githubConfig}
           onOpenGitHubConfig={() => setGitHubModalOpen(true)}
+          onLaunchApp={handleLaunchApp}
         />
 
         <DownloadSection

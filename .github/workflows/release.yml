@@ -1,0 +1,131 @@
+name: Build & Release ChessCore Desktop
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag to build and publish (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Resolve release tag and version
+        id: resolve
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [[ "$TAG" != v* ]]; then
+            TAG="v$TAG"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build-installers:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            args: "--win nsis portable --x64 --arm64"
+          - os: macos-latest
+            platform: mac
+            args: "--mac dmg --arm64 --x64"
+          - os: ubuntu-latest
+            platform: linux
+            args: "--linux AppImage deb --x64"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web dependencies
+        run: npm install
+
+      - name: Run unit tests and type-check (Linux runner)
+        if: matrix.platform == 'linux'
+        run: |
+          npx --yes tsx --test src/engine/chessEngine.test.ts src/utils/core.test.ts
+          npm run lint
+
+      - name: Sync version from release tag
+        shell: bash
+        run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Build ChessCore bundle
+        env:
+          VITE_BASE_PATH: "./"
+          VITE_GITHUB_OWNER: ${{ github.repository_owner }}
+          VITE_GITHUB_REPO: ${{ github.event.repository.name }}
+        run: npm run build
+
+      - name: Install Electron & electron-builder
+        run: npm install --no-save electron@33.2.1 electron-builder@25.1.8
+
+      - name: Package desktop binaries
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder ${{ matrix.args }} --publish never
+
+      - name: Stage release files
+        shell: bash
+        run: |
+          mkdir -p staged-release
+          find release -maxdepth 1 -type f \( -name "*.exe" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp {} staged-release/ \;
+          ls -la staged-release
+
+      - name: Upload OS installers artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: staged-release/*
+          if-no-files-found: error
+
+  publish-release:
+    needs: [prepare, build-installers]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: all-installers
+          merge-multiple: true
+
+      - name: List artifacts to publish
+        run: ls -la all-installers
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: ChessCore ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: all-installers/*

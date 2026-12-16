@@ -1,14 +1,15 @@
 import React from 'react';
-import { ArrowDownToLine, ExternalLink } from 'lucide-react';
+import { ArrowDownToLine, ExternalLink, Play } from 'lucide-react';
 import type { GitHubConfig } from '../config/site';
 import { WorkstationPreview } from './WorkstationPreview';
 
 interface HeroSectionProps {
   githubConfig: GitHubConfig;
   onOpenGitHubConfig: () => void;
+  onLaunchApp?: () => void;
 }
 
-export function HeroSection({ githubConfig, onOpenGitHubConfig }: HeroSectionProps) {
+export function HeroSection({ githubConfig, onOpenGitHubConfig, onLaunchApp }: HeroSectionProps) {
   return (
     <section id="top" className="border-b border-[#F4F4F4]/8 bg-[#101214] py-14 sm:py-20">
       <div className="mx-auto grid max-w-[1200px] grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10">
@@ -56,8 +57,21 @@ export function HeroSection({ githubConfig, onOpenGitHubConfig }: HeroSectionPro
             )}
           </div>
 
+          {onLaunchApp && (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={onLaunchApp}
+                className="inline-flex items-center gap-2 text-sm font-medium text-[#82A9D6] transition-colors hover:text-[#F4F4F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#82A9D6]"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Or open ChessCore Workstation directly in your browser</span>
+              </button>
+            </div>
+          )}
+
           {/* Three concise feature labels — clean unboxed typography */}
-          <div className="mt-8 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs font-medium text-[#A0A6AF] sm:gap-x-3 sm:text-sm">
+          <div className="mt-7 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs font-medium text-[#A0A6AF] sm:gap-x-3 sm:text-sm">
             <span className="whitespace-nowrap text-[#F4F4F4]">Offline-first</span>
             <span aria-hidden="true" className="text-[#70B58B]">·</span>
             <span className="whitespace-nowrap text-[#F4F4F4]">Multi-engine analysis</span>

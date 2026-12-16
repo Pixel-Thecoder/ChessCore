@@ -1,28 +1,26 @@
-# ChessCore Website
+# ChessCore — Desktop Workstation & Official Website
 
-Official landing page, download portal, and documentation gateway for **ChessCore** — a professional, offline-first desktop chess analysis workstation.
+**ChessCore** is an offline-first chess desktop workstation and official download portal (`Your Chess. Your Engines. Your Workspace.`).
 
-> **Your Chess. Your Engines. Your Workspace.**
+## Included in This Repository
 
-## Features
-
-- **Automatic OS Detection & Download Portal**: Detects Windows, macOS, and Linux visitors and matches verified installer assets directly from the official GitHub Releases API without inventing fallback download URLs.
-- **Interactive Workstation Concept Preview**: Step through moves, inspect MultiPV engine lines, and follow the centipawn evaluation graph in the hero preview.
-- **8-Screen Application Showcase**: Interactive gallery of clearly labeled concept previews with keyboard-accessible lightbox inspection.
-- **UCI Engine Overview**: Explains the Universal Chess Interface protocol along with Stockfish, Torch, and custom UCI engine compatibility.
-- **In-App Documentation Gateway**: Linked directly to the repository guides under `docs/`.
-- **GitHub Pages Ready**: Configured with relative Vite base paths (`base: './'`) and automated GitHub Actions deployment.
+1. **ChessCore Desktop Application** (`src/components/desktop/`, `src/engine/`, `electron/`):
+   - Play locally against the built-in ChessCore alpha-beta engine or another player (`Local 2P`) with game clocks, promotion picker, and sound FX.
+   - MultiPV engine analysis panel, evaluation bar, and evaluation timeline graph.
+   - Local PGN Database (search, filter, import/export `.pgn`, open in analysis), Opening Repertoire explorer, Position/FEN editor, and Electron IPC bridge for native UCI engines (Stockfish, Torch, etc.).
+2. **Official ChessCore Website** (`src/components/`):
+   - Responsive dark landing page, OS-aware GitHub Releases download portal, interactive hero workstation preview, 8-screen showcase, documentation hub, and FAQ.
+3. **Automated GitHub Releases Pipeline** (`.github/workflows/release.yml`):
+   - Compiles Windows (`.exe` NSIS x64/ARM64 + portable), macOS (`.dmg` Apple Silicon + Intel), and Linux (`.AppImage` + `.deb`) desktop binaries and publishes them directly to GitHub Releases.
 
 ## Configuration
 
-The site is connected to [`Pixel-Thecoder/ChessCore`](https://github.com/Pixel-Thecoder/ChessCore) by default (`src/config/site.ts`). You can override the target GitHub repository via environment variables (see `.env.example`):
+The website automatically connects to [`Pixel-Thecoder/ChessCore`](https://github.com/Pixel-Thecoder/ChessCore) (`src/config/site.ts`), or can be customized via `.env`:
 
 ```env
 VITE_GITHUB_OWNER="Pixel-Thecoder"
 VITE_GITHUB_REPO="ChessCore"
 ```
-
-When deployed to GitHub Pages (`https://<owner>.github.io/<repo>/`), the site also detects `<owner>` and `<repo>` automatically if environment variables are omitted.
 
 ## Development
 
@@ -31,14 +29,27 @@ npm install
 npm run dev
 ```
 
+To run locally inside Electron (requires installing Electron locally with `npm install --no-save electron`):
+
+```bash
+npm run build
+npm run desktop:dev
+```
+
 ## Verification & Build
 
 ```bash
-npx --yes tsx --test src/utils/core.test.ts
+npx --yes tsx --test src/engine/chessEngine.test.ts src/utils/core.test.ts
 npm run lint
 npm run build
 ```
 
-## GitHub Pages Deployment
+## Publishing Desktop Binaries to GitHub Releases
 
-Push to `main` with GitHub Pages enabled (**Settings -> Pages -> Source: GitHub Actions**). The included workflow at `.github/workflows/deploy.yml` builds the static bundle and publishes `dist/` automatically.
+1. Push this repository to GitHub (`Pixel-Thecoder/ChessCore`).
+2. Either push a version tag (`git tag v0.1.0 && git push origin v0.1.0`) **or** open **Actions → Build & Release ChessCore Desktop → Run workflow** right inside GitHub.
+3. GitHub Actions automatically compiles Windows, macOS, and Linux installers and attaches them to a new GitHub Release. The official website download cards will immediately detect and link those installers.
+
+## GitHub Pages Website Deployment
+
+Enable **Settings → Pages → Source: GitHub Actions**. Pushing to `main` automatically deploys the website via `.github/workflows/deploy.yml`.

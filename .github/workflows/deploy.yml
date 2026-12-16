@@ -30,7 +30,7 @@ jobs:
         run: npm install
 
       - name: Run unit tests
-        run: npx --yes tsx --test src/utils/core.test.ts
+        run: npx --yes tsx --test src/engine/chessEngine.test.ts src/utils/core.test.ts
 
       - name: Type-check
         run: npm run lint

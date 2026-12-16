@@ -6,6 +6,7 @@ import { ChessCoreLogo } from './ChessIcons';
 interface HeaderProps {
   githubConfig: GitHubConfig;
   onOpenGitHubConfig: () => void;
+  onLaunchApp?: () => void;
 }
 
 const NAV_ITEMS = [
@@ -16,7 +17,7 @@ const NAV_ITEMS = [
   { label: 'FAQ', href: '#faq' },
 ];
 
-export function Header({ githubConfig, onOpenGitHubConfig }: HeaderProps) {
+export function Header({ githubConfig, onOpenGitHubConfig, onLaunchApp }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleNavClick = () => {
@@ -25,7 +26,7 @@ export function Header({ githubConfig, onOpenGitHubConfig }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#F4F4F4]/8 bg-[#101214]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-8 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-4 sm:px-6">
         {/* Zone 1: Brand mark & single-line wordmark */}
         <a
           href="#top"
@@ -36,7 +37,7 @@ export function Header({ githubConfig, onOpenGitHubConfig }: HeaderProps) {
         </a>
 
         {/* Zone 2: Center navigation */}
-        <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+        <nav aria-label="Primary navigation" className="hidden items-center gap-5 lg:gap-7 md:flex">
           {NAV_ITEMS.map((item) => (
             <a
               key={item.href}
@@ -49,7 +50,17 @@ export function Header({ githubConfig, onOpenGitHubConfig }: HeaderProps) {
         </nav>
 
         {/* Zone 3: Right actions */}
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2.5">
+          {onLaunchApp && (
+            <button
+              type="button"
+              onClick={onLaunchApp}
+              className="hidden lg:inline-flex whitespace-nowrap shrink-0 items-center rounded-lg border border-[#82A9D6]/35 bg-[#181B20] px-3 py-2 text-xs font-medium text-[#82A9D6] transition-colors duration-150 hover:border-[#82A9D6]/60 hover:bg-[#20242A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#82A9D6]"
+            >
+              Launch App
+            </button>
+          )}
+
           {githubConfig.isConfigured && githubConfig.repoUrl ? (
             <a
               href={githubConfig.repoUrl}
@@ -108,6 +119,18 @@ export function Header({ githubConfig, onOpenGitHubConfig }: HeaderProps) {
             ))}
           </nav>
           <div className="mt-4 flex flex-col gap-2.5 border-t border-[#F4F4F4]/8 pt-4">
+            {onLaunchApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleNavClick();
+                  onLaunchApp();
+                }}
+                className="flex min-h-11 items-center justify-center rounded-lg border border-[#82A9D6]/40 bg-[#20242A] px-4 text-sm font-medium text-[#82A9D6]"
+              >
+                Launch Web Workstation
+              </button>
+            )}
             {githubConfig.isConfigured && githubConfig.repoUrl ? (
               <a
                 href={githubConfig.repoUrl}
