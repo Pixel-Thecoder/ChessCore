@@ -15,9 +15,10 @@ export const PLATFORM_METADATA: Record<PlatformId, PlatformMetadata> = {
     id: 'windows',
     name: 'Windows',
     tagline: 'Windows 10 / 11 (64-bit)',
-    formats: ['x64 installer (.exe / .msi)', 'ARM64 installer (when published)', 'Portable archive (when published)'],
+    formats: ['x64 Setup Installer (.exe, recommended)', 'ARM64 Setup Installer (.exe)', 'x64 Portable Executable (.exe)'],
     buttonLabel: 'Download for Windows',
-    requirementsNote: 'Windows 10 or 11 (64-bit). Detailed hardware requirements are published with each official release.',
+    requirementsNote:
+      'Windows 10 or 11 (64-bit). Unsigned open-source release: if Windows SmartScreen prompts, click "More info" → "Run anyway".',
   },
   macos: {
     id: 'macos',

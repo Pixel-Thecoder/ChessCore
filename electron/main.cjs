@@ -16,6 +16,7 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.ico': 'image/x-icon',
   '.jpg': 'image/jpeg',
   '.wasm': 'application/wasm',
   '.md': 'text/markdown; charset=utf-8',
@@ -25,8 +26,8 @@ function startDistServer(distDir) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
-      const safeRel = path.normalize(decodeURIComponent(urlPath)).replace(/^(\.\.(\/|\\|$))+/, '');
-      let filePath = path.join(distDir, safeRel === '/' || safeRel === '\\' ? 'index.html' : safeRel);
+      const relPath = decodeURIComponent(urlPath).replace(/^\/+/, '');
+      let filePath = path.resolve(distDir, relPath || 'index.html');
 
       if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
         filePath = path.join(distDir, 'index.html');

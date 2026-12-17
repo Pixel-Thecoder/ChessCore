@@ -51,7 +51,8 @@ class StockfishWorkerService {
 
     this.readyPromise = new Promise<boolean>((resolve) => {
       try {
-        const workerUrl = new URL('./stockfish/stockfish-19-lite-single.js', window.location.href).toString();
+        const base = (import.meta.env?.BASE_URL || './').replace(/\/?$/, '/');
+        const workerUrl = new URL(`${base}stockfish/stockfish-19-lite-single.js`, window.location.href).toString();
         const worker = new Worker(workerUrl);
         this.worker = worker;
 

@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Cpu, FolderOpen, Play, Square, Terminal } from 'lucide-react';
-import { ENGINE_ELO_OPTIONS } from '../../engine/eloCalibration';
+import {
+  clampEngineElo,
+  ENGINE_ELO_OPTIONS,
+  formatEloBadge,
+  getEloTierLabel,
+  MAX_CUSTOM_ELO,
+  MIN_CUSTOM_ELO,
+} from '../../engine/eloCalibration';
 import { isLc0EnvironmentSupported } from '../../engine/lc0Service';
 import type { EnginePrefs } from '../../types/desktop';
 
@@ -19,6 +26,11 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
   const [uciCommand, setUciCommand] = useState('uci');
   const [uciLog, setUciLog] = useState<string[]>([]);
   const [uciError, setUciError] = useState<string | null>(null);
+  const [eloDraft, setEloDraft] = useState<string>(String(enginePrefs.elo));
+
+  useEffect(() => {
+    setEloDraft(String(enginePrefs.elo));
+  }, [enginePrefs.elo]);
 
   useEffect(() => {
     if (!desktopBridge) return;
@@ -174,9 +186,12 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
           <div className="mt-5 space-y-4">
             {enginePrefs.backend === 'stockfish' ? (
               <div>
-                <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
-                  Stockfish Default Search Depth
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
+                    Stockfish Default Search Depth
+                  </label>
+                  <span className="font-mono text-[11px] text-[#70B58B]">d{enginePrefs.stockfishDepth}</span>
+                </div>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   {([6, 10, 14, 18] as const).map((depth) => (
                     <button
@@ -193,12 +208,35 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
                     </button>
                   ))}
                 </div>
+                <div className="mt-2.5 flex items-center gap-3 rounded-lg border border-[#F4F4F4]/8 bg-[#101214] px-3 py-2">
+                  <span className="text-[11px] text-[#A0A6AF]">Custom Depth</span>
+                  <input
+                    type="range"
+                    aria-label="Custom Stockfish depth"
+                    min={1}
+                    max={22}
+                    value={enginePrefs.stockfishDepth}
+                    onChange={(e) =>
+                      onUpdatePrefs({
+                        ...enginePrefs,
+                        stockfishDepth: Math.max(1, Math.min(22, Number(e.target.value) || 10)),
+                      })
+                    }
+                    className="h-1.5 flex-1 cursor-pointer accent-[#70B58B]"
+                  />
+                  <span className="w-8 text-right font-mono text-xs text-[#F4F4F4]">
+                    d{enginePrefs.stockfishDepth}
+                  </span>
+                </div>
               </div>
             ) : enginePrefs.backend === 'lc0' ? (
               <div>
-                <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
-                  Lc0 Neural Network Search Budget
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
+                    Lc0 Neural Network Search Budget
+                  </label>
+                  <span className="font-mono text-[11px] text-[#70B58B]">{enginePrefs.lc0Nodes} nodes</span>
+                </div>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   {([4, 8, 16, 32] as const).map((nodes) => (
                     <button
@@ -214,6 +252,26 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
                       {nodes} nodes
                     </button>
                   ))}
+                </div>
+                <div className="mt-2.5 flex items-center gap-3 rounded-lg border border-[#F4F4F4]/8 bg-[#101214] px-3 py-2">
+                  <span className="text-[11px] text-[#A0A6AF]">Custom Nodes</span>
+                  <input
+                    type="range"
+                    aria-label="Custom Lc0 search nodes"
+                    min={1}
+                    max={64}
+                    value={enginePrefs.lc0Nodes}
+                    onChange={(e) =>
+                      onUpdatePrefs({
+                        ...enginePrefs,
+                        lc0Nodes: Math.max(1, Math.min(64, Number(e.target.value) || 8)),
+                      })
+                    }
+                    className="h-1.5 flex-1 cursor-pointer accent-[#70B58B]"
+                  />
+                  <span className="w-10 text-right font-mono text-xs text-[#F4F4F4]">
+                    {enginePrefs.lc0Nodes}n
+                  </span>
                 </div>
               </div>
             ) : (
@@ -265,10 +323,10 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
             <div>
               <div className="flex items-center justify-between gap-2">
                 <label className="block text-xs font-semibold tracking-wide text-[#A0A6AF] uppercase">
-                  Opponent Elo Rating (vs Engine)
+                  Opponent Power / Elo Rating (vs Engine)
                 </label>
                 <span className="font-mono text-[11px] text-[#70B58B]">
-                  {ENGINE_ELO_OPTIONS.find((o) => o.elo === enginePrefs.elo)?.label ?? enginePrefs.elo}
+                  {formatEloBadge(enginePrefs.elo)} · {getEloTierLabel(enginePrefs.elo)}
                 </span>
               </div>
               <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
@@ -288,8 +346,47 @@ export function EngineManagerView({ enginePrefs, onUpdatePrefs }: EngineManagerV
                   </button>
                 ))}
               </div>
+              <div className="mt-2.5 flex items-center gap-3 rounded-lg border border-[#F4F4F4]/8 bg-[#101214] px-3 py-2">
+                <label htmlFor="manager-custom-elo" className="shrink-0 text-[11px] text-[#A0A6AF]">
+                  Custom Elo
+                </label>
+                <input
+                  id="manager-custom-elo"
+                  type="range"
+                  min={MIN_CUSTOM_ELO}
+                  max={MAX_CUSTOM_ELO}
+                  step={25}
+                  value={enginePrefs.elo}
+                  onChange={(e) =>
+                    onUpdatePrefs({ ...enginePrefs, elo: clampEngineElo(e.target.value) })
+                  }
+                  className="h-1.5 flex-1 cursor-pointer accent-[#70B58B]"
+                />
+                <input
+                  type="number"
+                  aria-label="Custom Elo rating"
+                  min={MIN_CUSTOM_ELO}
+                  max={MAX_CUSTOM_ELO}
+                  step={25}
+                  value={eloDraft}
+                  onChange={(e) => {
+                    const nextStr = e.target.value;
+                    setEloDraft(nextStr);
+                    const val = Number(nextStr);
+                    if (Number.isFinite(val) && val >= MIN_CUSTOM_ELO && val <= MAX_CUSTOM_ELO) {
+                      onUpdatePrefs({ ...enginePrefs, elo: clampEngineElo(val) });
+                    }
+                  }}
+                  onBlur={() => {
+                    const clamped = clampEngineElo(eloDraft, enginePrefs.elo);
+                    setEloDraft(String(clamped));
+                    onUpdatePrefs({ ...enginePrefs, elo: clamped });
+                  }}
+                  className="w-20 rounded-md border border-[#F4F4F4]/15 bg-[#181B20] px-2 py-1 text-center font-mono text-xs text-[#F4F4F4] focus:border-[#70B58B] focus:outline-none"
+                />
+              </div>
               <p className="mt-1.5 text-[11px] text-[#A0A6AF]">
-                Adjusts engine move strength when playing against Stockfish 19, Lc0, or Lite. Analysis board always evaluates at full strength.
+                Dial in any custom Elo from 400 to 3200 (Max) plus custom search depth/nodes. Analysis board always evaluates at full strength.
               </p>
             </div>
           </div>

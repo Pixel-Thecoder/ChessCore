@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Cpu, Database, Edit3, Globe, Swords } from 'lucide-react';
 import {
+  clampEngineElo,
   DEFAULT_ENGINE_ELO,
-  isEngineEloPreset,
 } from '../../engine/eloCalibration';
 import {
   SAMPLE_GAMES,
@@ -55,20 +55,14 @@ function loadEnginePrefs(): EnginePrefs {
         parsed.backend === 'builtin' || parsed.backend === 'lc0' || parsed.backend === 'stockfish'
           ? parsed.backend
           : 'stockfish',
-      elo: isEngineEloPreset(parsed.elo) ? parsed.elo : DEFAULT_ENGINE_ELO,
+      elo: parsed.elo !== undefined ? clampEngineElo(parsed.elo) : DEFAULT_ENGINE_ELO,
       stockfishDepth:
-        parsed.stockfishDepth === 6 ||
-        parsed.stockfishDepth === 10 ||
-        parsed.stockfishDepth === 14 ||
-        parsed.stockfishDepth === 18
-          ? parsed.stockfishDepth
+        typeof parsed.stockfishDepth === 'number' && Number.isFinite(parsed.stockfishDepth)
+          ? Math.max(1, Math.min(22, Math.round(parsed.stockfishDepth)))
           : 10,
       lc0Nodes:
-        parsed.lc0Nodes === 4 ||
-        parsed.lc0Nodes === 8 ||
-        parsed.lc0Nodes === 16 ||
-        parsed.lc0Nodes === 32
-          ? parsed.lc0Nodes
+        typeof parsed.lc0Nodes === 'number' && Number.isFinite(parsed.lc0Nodes)
+          ? Math.max(1, Math.min(64, Math.round(parsed.lc0Nodes)))
           : 8,
       builtinDepth:
         parsed.builtinDepth === 1 || parsed.builtinDepth === 2 || parsed.builtinDepth === 3

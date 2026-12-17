@@ -7,6 +7,7 @@ import {
   formatReleaseDate,
   matchAssetsByPlatform,
   selectLatestRelease,
+  selectPrimaryAsset,
   type GitHubReleaseRaw,
 } from './releases';
 import { parseFenBoard, getEvalBarWhitePercent, PREVIEW_SEQUENCE } from './chessPreview';
@@ -79,6 +80,21 @@ test('matchAssetsByPlatform categorizes installers and ignores checksum files', 
   assert.equal(matched.linux.length, 2);
   assert.equal(matched.linux[0].packageLabel, 'AppImage');
   assert.equal(matched.linux[1].packageLabel, 'DEB Package');
+});
+
+test('selectPrimaryAsset prefers x64 and ARM64 Windows setup installers over combined win-setup.exe', () => {
+  const winAssets = [
+    { id: 1, name: 'ChessCore-1.0.1-win-setup.exe', size: 171_508_792, browser_download_url: 'https://example.com/win-setup.exe' },
+    { id: 2, name: 'ChessCore-1.0.1-win-x64-setup.exe', size: 82_933_262, browser_download_url: 'https://example.com/win-x64-setup.exe' },
+    { id: 3, name: 'ChessCore-1.0.1-win-arm64-setup.exe', size: 89_122_873, browser_download_url: 'https://example.com/win-arm64-setup.exe' },
+    { id: 4, name: 'ChessCore-1.0.1-win-x64-portable.exe', size: 82_726_236, browser_download_url: 'https://example.com/win-x64-portable.exe' },
+  ];
+
+  const matched = matchAssetsByPlatform(winAssets);
+  assert.equal(matched.windows[0].name, 'ChessCore-1.0.1-win-x64-setup.exe');
+  assert.equal(selectPrimaryAsset(matched.windows, 'windows', 'x64')?.name, 'ChessCore-1.0.1-win-x64-setup.exe');
+  assert.equal(selectPrimaryAsset(matched.windows, 'windows', 'arm64')?.name, 'ChessCore-1.0.1-win-arm64-setup.exe');
+  assert.equal(selectPrimaryAsset(matched.windows, 'windows', 'unknown')?.name, 'ChessCore-1.0.1-win-x64-setup.exe');
 });
 
 test('selectLatestRelease ignores drafts, prefers stable over prerelease, and preserves history', () => {

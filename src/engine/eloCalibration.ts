@@ -3,6 +3,9 @@ import type { EngineAnalysisResult, EngineLine } from './chessEngine';
 
 export type EngineBestMove = NonNullable<EngineAnalysisResult['bestMove']>;
 
+export const MIN_CUSTOM_ELO = 400;
+export const MAX_CUSTOM_ELO = 3200;
+
 export type EngineEloPreset =
   | 600
   | 800
@@ -34,14 +37,51 @@ export const ENGINE_ELO_OPTIONS: Array<{
   { elo: 3200, label: 'Max · Full Strength', shortLabel: 'Max' },
 ];
 
-export const DEFAULT_ENGINE_ELO: EngineEloPreset = 1400;
+export const DEFAULT_ENGINE_ELO = 1400;
+
+export function clampEngineElo(value: unknown, fallback = DEFAULT_ENGINE_ELO): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(MIN_CUSTOM_ELO, Math.min(MAX_CUSTOM_ELO, Math.round(n)));
+}
 
 export function isEngineEloPreset(value: unknown): value is EngineEloPreset {
   return ENGINE_ELO_OPTIONS.some((opt) => opt.elo === value);
 }
 
-export function formatEloBadge(elo: EngineEloPreset): string {
-  return elo >= 3000 ? 'Max' : String(elo);
+export function getEloTierLabel(elo: number): string {
+  if (elo >= 3000) return 'Full Strength';
+  if (elo >= 2450) return 'Grandmaster';
+  if (elo >= 2200) return 'Master';
+  if (elo >= 1950) return 'Expert';
+  if (elo >= 1750) return 'Strong Club';
+  if (elo >= 1550) return 'Club';
+  if (elo >= 1350) return 'Intermediate';
+  if (elo >= 1150) return 'Improving';
+  if (elo >= 950) return 'Casual';
+  if (elo >= 750) return 'Novice';
+  return 'Beginner';
+}
+
+export function formatEloBadge(elo: number): string {
+  return elo >= 3000 ? 'Max' : String(clampEngineElo(elo));
+}
+
+function interpolateBreakpoints(
+  elo: number,
+  points: Array<{ elo: number; val: number }>
+): number {
+  if (elo <= points[0].elo) return points[0].val;
+  if (elo >= points[points.length - 1].elo) return points[points.length - 1].val;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (elo >= a.elo && elo <= b.elo) {
+      const t = (elo - a.elo) / (b.elo - a.elo);
+      return a.val + t * (b.val - a.val);
+    }
+  }
+  return points[points.length - 1].val;
 }
 
 export interface StockfishEloConfig {
@@ -53,13 +93,16 @@ export interface StockfishEloConfig {
   useSoftPicker: boolean;
 }
 
-export function getStockfishEloConfig(elo: EngineEloPreset, baseDepth: number): StockfishEloConfig {
+export function getStockfishEloConfig(rawElo: number, baseDepth: number): StockfishEloConfig {
+  const elo = clampEngineElo(rawElo);
+  const clampedBase = Math.max(1, Math.min(22, Math.round(baseDepth)));
+
   if (elo >= 3000) {
     return {
       limitStrength: false,
       uciElo: 3190,
       skillLevel: 20,
-      searchDepth: Math.min(baseDepth, 14),
+      searchDepth: Math.max(8, clampedBase),
       multiPv: 1,
       useSoftPicker: false,
     };
@@ -70,27 +113,39 @@ export function getStockfishEloConfig(elo: EngineEloPreset, baseDepth: number): 
       limitStrength: true,
       uciElo: Math.min(3190, elo),
       skillLevel: 20,
-      searchDepth: Math.min(baseDepth, elo >= 2200 ? 12 : 10),
+      searchDepth: Math.max(8, Math.min(clampedBase, elo >= 2200 ? 16 : 12)),
       multiPv: 1,
       useSoftPicker: false,
     };
   }
 
-  // Stockfish 19 UCI_Elo minimum is 1320, so lower Elo tiers pair Skill Level + MultiPV soft selection
-  const skillByElo: Record<number, { skill: number; depth: number }> = {
-    600: { skill: 0, depth: 4 },
-    800: { skill: 2, depth: 5 },
-    1000: { skill: 4, depth: 6 },
-    1200: { skill: 6, depth: 7 },
-  };
-  const cfg = skillByElo[elo] ?? { skill: 4, depth: 6 };
+  // Stockfish 19 UCI_Elo minimum is 1320, so lower Elo tiers interpolate Skill Level + MultiPV selection
+  const skill = Math.round(
+    interpolateBreakpoints(elo, [
+      { elo: 400, val: 0 },
+      { elo: 600, val: 0 },
+      { elo: 800, val: 2 },
+      { elo: 1000, val: 5 },
+      { elo: 1200, val: 8 },
+      { elo: 1319, val: 9 },
+    ])
+  );
+  const minDepth = Math.round(
+    interpolateBreakpoints(elo, [
+      { elo: 400, val: 4 },
+      { elo: 600, val: 5 },
+      { elo: 800, val: 6 },
+      { elo: 1000, val: 7 },
+      { elo: 1200, val: 8 },
+    ])
+  );
 
   return {
     limitStrength: false,
     uciElo: 1320,
-    skillLevel: cfg.skill,
-    searchDepth: Math.min(baseDepth, cfg.depth),
-    multiPv: 3,
+    skillLevel: Math.max(0, Math.min(20, skill)),
+    searchDepth: Math.min(Math.max(clampedBase, minDepth), 10),
+    multiPv: 4,
     useSoftPicker: true,
   };
 }
@@ -102,37 +157,50 @@ export interface Lc0EloConfig {
   useSoftPicker: boolean;
 }
 
-export function getLc0EloConfig(elo: EngineEloPreset, baseNodes: number): Lc0EloConfig {
+export function getLc0EloConfig(rawElo: number, baseNodes: number): Lc0EloConfig {
+  const elo = clampEngineElo(rawElo);
+  const clampedBase = Math.max(1, Math.min(64, Math.round(baseNodes)));
+
   if (elo >= 2500) {
     return {
-      nodes: Math.min(baseNodes, 16),
+      nodes: Math.max(12, clampedBase),
       policyTemp: 1.0,
       multiPv: 1,
       useSoftPicker: false,
     };
   }
 
-  if (elo >= 1800) {
+  if (elo >= 1600) {
     return {
-      nodes: Math.min(baseNodes, 8),
-      policyTemp: 1.4,
-      multiPv: 3,
-      useSoftPicker: true,
+      nodes: Math.max(10, Math.min(clampedBase, 24)),
+      policyTemp: 1.05,
+      multiPv: 1,
+      useSoftPicker: false,
     };
   }
 
   if (elo >= 1200) {
     return {
-      nodes: Math.min(baseNodes, 4),
-      policyTemp: 2.0,
-      multiPv: 3,
+      nodes: Math.max(8, Math.min(clampedBase, 14)),
+      policyTemp: Number(
+        interpolateBreakpoints(elo, [
+          { elo: 1200, val: 1.4 },
+          { elo: 1599, val: 1.15 },
+        ]).toFixed(2)
+      ),
+      multiPv: 2,
       useSoftPicker: true,
     };
   }
 
   return {
-    nodes: 3,
-    policyTemp: 2.8,
+    nodes: elo <= 700 ? 4 : 6,
+    policyTemp: Number(
+      interpolateBreakpoints(elo, [
+        { elo: 400, val: 2.1 },
+        { elo: 1199, val: 1.55 },
+      ]).toFixed(2)
+    ),
     multiPv: 3,
     useSoftPicker: true,
   };
@@ -144,14 +212,15 @@ export interface BuiltinEloConfig {
   useSoftPicker: boolean;
 }
 
-export function getBuiltinEloConfig(elo: EngineEloPreset, baseDepth: 1 | 2 | 3): BuiltinEloConfig {
+export function getBuiltinEloConfig(rawElo: number, baseDepth: 1 | 2 | 3): BuiltinEloConfig {
+  const elo = clampEngineElo(rawElo);
   if (elo >= 1800) {
     return { depth: baseDepth, multiPv: 1, useSoftPicker: false };
   }
   if (elo >= 1200) {
     return { depth: Math.min(baseDepth, 2) as 1 | 2 | 3, multiPv: 3, useSoftPicker: true };
   }
-  return { depth: 1, multiPv: 3, useSoftPicker: true };
+  return { depth: 2, multiPv: 3, useSoftPicker: true };
 }
 
 function lineToBestMove(line: EngineLine): EngineBestMove | null {
@@ -167,56 +236,55 @@ function lineToBestMove(line: EngineLine): EngineBestMove | null {
 export function pickMoveForElo(
   fen: string,
   result: EngineAnalysisResult,
-  elo: EngineEloPreset,
+  rawElo: number,
   rng: () => number = Math.random
 ): EngineBestMove | null {
+  const elo = clampEngineElo(rawElo);
   if (!result.bestMove && result.pvLines.length === 0) return null;
   if (elo >= 2500) return result.bestMove ?? lineToBestMove(result.pvLines[0]);
 
-  let turn: 'w' | 'b' = 'w';
-  let legalMoves: Array<{ from: string; to: string; san: string; promotion?: string }> = [];
-  try {
-    const chess = new Chess(fen);
-    turn = chess.turn();
-    legalMoves = chess.moves({ verbose: true }).map((m) => ({
-      from: m.from,
-      to: m.to,
-      san: m.san,
-      promotion: m.promotion,
-    }));
-  } catch {
-    return result.bestMove;
-  }
-
-  if (legalMoves.length === 0) return null;
-
-  // At beginner ratings (600-800), occasionally play a random non-engine legal move
-  const randomMoveChance = elo <= 600 ? 0.32 : elo <= 800 ? 0.16 : elo <= 1000 ? 0.06 : 0;
-  if (randomMoveChance > 0 && rng() < randomMoveChance) {
-    const idx = Math.min(legalMoves.length - 1, Math.floor(rng() * legalMoves.length));
-    return legalMoves[idx];
-  }
-
   if (result.pvLines.length <= 1) {
     return result.bestMove ?? lineToBestMove(result.pvLines[0]);
+  }
+
+  let turn: 'w' | 'b' = 'w';
+  try {
+    turn = new Chess(fen).turn();
+  } catch {
+    return result.bestMove;
   }
 
   const sign = turn === 'w' ? 1 : -1;
   const sideScores = result.pvLines.map((line) => line.evalCp * sign);
   const bestSideScore = sideScores[0] ?? 0;
 
-  const settingsByElo: Record<number, { tempCp: number; maxDropCp: number }> = {
-    600: { tempCp: 260, maxDropCp: 450 },
-    800: { tempCp: 170, maxDropCp: 280 },
-    1000: { tempCp: 115, maxDropCp: 200 },
-    1200: { tempCp: 75, maxDropCp: 140 },
-    1400: { tempCp: 50, maxDropCp: 95 },
-    1600: { tempCp: 35, maxDropCp: 65 },
-    1800: { tempCp: 24, maxDropCp: 45 },
-    2000: { tempCp: 16, maxDropCp: 30 },
-    2200: { tempCp: 10, maxDropCp: 18 },
-  };
-  const cfg = settingsByElo[elo] ?? { tempCp: 40, maxDropCp: 80 };
+  // Always pick from evaluated MultiPV lines with smoothly interpolated centipawn bounds
+  const tempCp = interpolateBreakpoints(elo, [
+    { elo: 400, val: 165 },
+    { elo: 600, val: 130 },
+    { elo: 800, val: 95 },
+    { elo: 1000, val: 70 },
+    { elo: 1200, val: 50 },
+    { elo: 1400, val: 35 },
+    { elo: 1600, val: 24 },
+    { elo: 1800, val: 16 },
+    { elo: 2000, val: 12 },
+    { elo: 2200, val: 8 },
+    { elo: 2500, val: 4 },
+  ]);
+  const maxDropCp = interpolateBreakpoints(elo, [
+    { elo: 400, val: 280 },
+    { elo: 600, val: 220 },
+    { elo: 800, val: 150 },
+    { elo: 1000, val: 110 },
+    { elo: 1200, val: 80 },
+    { elo: 1400, val: 55 },
+    { elo: 1600, val: 38 },
+    { elo: 1800, val: 25 },
+    { elo: 2000, val: 18 },
+    { elo: 2200, val: 12 },
+    { elo: 2500, val: 6 },
+  ]);
 
   const candidates = result.pvLines
     .map((line, i) => ({
@@ -226,13 +294,13 @@ export function pickMoveForElo(
         line.mateIn !== undefined &&
         ((turn === 'w' && line.mateIn < 0) || (turn === 'b' && line.mateIn > 0)),
     }))
-    .filter((entry, idx) => idx === 0 || (!entry.avoidMate && entry.dropCp <= cfg.maxDropCp));
+    .filter((entry, idx) => idx === 0 || (!entry.avoidMate && entry.dropCp <= maxDropCp));
 
   if (candidates.length <= 1) {
     return lineToBestMove(result.pvLines[0]) ?? result.bestMove;
   }
 
-  const weights = candidates.map((c) => Math.exp(-c.dropCp / cfg.tempCp));
+  const weights = candidates.map((c) => Math.exp(-c.dropCp / tempCp));
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   let r = rng() * totalWeight;
   for (let i = 0; i < candidates.length; i += 1) {

@@ -1,4 +1,4 @@
-import type { PlatformId } from './platform';
+import type { ArchitectureId, PlatformId } from './platform';
 
 export interface GitHubAssetRaw {
   id: number;
@@ -102,6 +102,7 @@ export function classifyAsset(asset: GitHubAssetRaw): MatchedAsset | null {
     (lower.endsWith('.zip') && (lower.includes('win') || lower.includes('windows')))
   ) {
     let packageLabel = 'Installer';
+    let resolvedArch = archLabel;
     let priority = 10;
     if (lower.endsWith('.msi')) {
       packageLabel = 'MSI Installer';
@@ -111,7 +112,14 @@ export function classifyAsset(asset: GitHubAssetRaw): MatchedAsset | null {
       priority = 30;
     } else if (lower.endsWith('.exe')) {
       packageLabel = 'EXE Installer';
-      priority = archLabel === 'ARM64' ? 15 : 5;
+      if (archLabel === 'x64') {
+        priority = 3;
+      } else if (archLabel === 'ARM64') {
+        priority = 8;
+      } else {
+        resolvedArch = 'Universal (x64 + ARM64)';
+        priority = 12;
+      }
     }
 
     return {
@@ -121,7 +129,7 @@ export function classifyAsset(asset: GitHubAssetRaw): MatchedAsset | null {
       formattedSize: formatFileSize(asset.size),
       downloadUrl: asset.browser_download_url,
       platform: 'windows',
-      archLabel,
+      archLabel: resolvedArch,
       packageLabel,
       isPortable,
       priority,
@@ -214,6 +222,34 @@ export function matchAssetsByPlatform(assets: GitHubAssetRaw[]): Record<Platform
   });
 
   return grouped;
+}
+
+export function selectPrimaryAsset(
+  assets: MatchedAsset[],
+  platform: PlatformId,
+  detectedArch: ArchitectureId = 'unknown'
+): MatchedAsset | null {
+  if (assets.length === 0) return null;
+
+  if (platform === 'windows') {
+    if (detectedArch === 'arm64') {
+      const armSetup = assets.find((a) => !a.isPortable && a.archLabel === 'ARM64');
+      if (armSetup) return armSetup;
+    }
+    const x64Setup = assets.find((a) => !a.isPortable && a.archLabel === 'x64');
+    if (x64Setup) return x64Setup;
+  }
+
+  if (platform === 'macos') {
+    if (detectedArch === 'x64') {
+      const intelDmg = assets.find((a) => a.archLabel === 'x64');
+      if (intelDmg) return intelDmg;
+    }
+    const armDmg = assets.find((a) => a.archLabel === 'ARM64' || a.archLabel === 'Universal');
+    if (armDmg) return armDmg;
+  }
+
+  return assets[0];
 }
 
 export function parseGitHubRelease(raw: GitHubReleaseRaw): ParsedRelease {

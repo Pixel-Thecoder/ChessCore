@@ -1,14 +1,12 @@
-import type { EngineEloPreset } from '../engine/eloCalibration';
-
 export type DesktopViewTab = 'play' | 'database' | 'repertoire' | 'editor' | 'engines';
 
 export type EngineBackendId = 'stockfish' | 'lc0' | 'builtin';
 
 export interface EnginePrefs {
   backend: EngineBackendId;
-  elo: EngineEloPreset;
-  stockfishDepth: 6 | 10 | 14 | 18;
-  lc0Nodes: 4 | 8 | 16 | 32;
+  elo: number;
+  stockfishDepth: number;
+  lc0Nodes: number;
   builtinDepth: 1 | 2 | 3;
   multiPv: 1 | 2 | 3;
 }

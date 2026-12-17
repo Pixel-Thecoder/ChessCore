@@ -4,12 +4,60 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function syncEngineAssets(rootDir: string) {
+  const copies: Array<{ from: string; to: string }> = [
+    {
+      from: path.resolve(rootDir, 'node_modules/stockfish/bin/stockfish-19-lite-single.js'),
+      to: path.resolve(rootDir, 'public/stockfish/stockfish-19-lite-single.js'),
+    },
+    {
+      from: path.resolve(rootDir, 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm'),
+      to: path.resolve(rootDir, 'public/stockfish/stockfish-19-lite-single.wasm'),
+    },
+    {
+      from: path.resolve(rootDir, 'node_modules/lczero-wasm/lc0.js'),
+      to: path.resolve(rootDir, 'public/lc0/lc0.js'),
+    },
+    {
+      from: path.resolve(rootDir, 'node_modules/lczero-wasm/engine.js'),
+      to: path.resolve(rootDir, 'public/lc0/engine.js'),
+    },
+    {
+      from: path.resolve(rootDir, 'node_modules/lczero-wasm/lc0-engine.js'),
+      to: path.resolve(rootDir, 'public/lc0/lc0-engine.js'),
+    },
+    {
+      from: path.resolve(rootDir, 'node_modules/lczero-wasm/lc0-engine.wasm'),
+      to: path.resolve(rootDir, 'public/lc0/lc0-engine.wasm'),
+    },
+  ];
+
+  for (const { from, to } of copies) {
+    if (!fs.existsSync(from)) continue;
+    const srcStat = fs.statSync(from);
+    const destStat = fs.existsSync(to) ? fs.statSync(to) : null;
+    if (!destStat || destStat.size !== srcStat.size) {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+    }
+  }
+}
+
 export default defineConfig(() => {
   return {
     base: process.env.VITE_BASE_PATH || './',
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'sync-chess-engines',
+        buildStart(): void {
+          syncEngineAssets(__dirname);
+        },
+        configureServer(): void {
+          syncEngineAssets(__dirname);
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

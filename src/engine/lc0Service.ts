@@ -61,7 +61,8 @@ class Lc0WorkerService {
 
     this.readyPromise = new Promise<boolean>((resolve) => {
       try {
-        const workerUrl = new URL('./lc0/lc0.js', window.location.href).toString();
+        const base = (import.meta.env?.BASE_URL || './').replace(/\/?$/, '/');
+        const workerUrl = new URL(`${base}lc0/lc0.js`, window.location.href).toString();
         const worker = new Worker(workerUrl, { type: 'module' });
         this.worker = worker;
 
@@ -248,7 +249,8 @@ class Lc0WorkerService {
     nodes = 8,
     multiPv = 3,
     onUpdate?: (partial: EngineAnalysisResult) => void,
-    policyTemp = 1.359
+    policyTemp = 1.359,
+    fallbackStrength?: { limitStrength?: boolean; uciElo?: number; skillLevel?: number; depth?: number }
   ): Promise<EngineAnalysisResult> {
     const chess = new Chess(fen);
     if (chess.isGameOver() || chess.moves().length === 0) {
@@ -260,7 +262,13 @@ class Lc0WorkerService {
 
     const ready = await this.ensureReady();
     if (!ready || !this.worker) {
-      return stockfishService.analyzeWithStockfish(fen, 10, multiPv, onUpdate);
+      return stockfishService.analyzeWithStockfish(
+        fen,
+        fallbackStrength?.depth ?? 10,
+        multiPv,
+        onUpdate,
+        fallbackStrength
+      );
     }
 
     const clampedMultiPv = Math.max(1, Math.min(3, multiPv));

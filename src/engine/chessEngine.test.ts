@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
 import { analyzePosition, evaluateStaticWhiteCp, formatEvalLabel } from './chessEngine';
 import {
+  clampEngineElo,
+  getEloTierLabel,
   getLc0EloConfig,
   getStockfishEloConfig,
   pickMoveForElo,
@@ -121,14 +123,31 @@ test('Elo calibration configures Stockfish 19 and Lc0 strengths across beginner 
 
   const lc0Novice = getLc0EloConfig(800, 8);
   assert.equal(lc0Novice.useSoftPicker, true);
-  assert.ok(lc0Novice.policyTemp >= 2.0);
+  assert.ok(lc0Novice.nodes >= 6);
   assert.equal(lc0Novice.multiPv, 3);
+
+  const lc0Club = getLc0EloConfig(1600, 8);
+  assert.ok(lc0Club.nodes >= 10);
+  assert.equal(lc0Club.useSoftPicker, false);
 
   const lc0Max = getLc0EloConfig(3200, 8);
   assert.equal(lc0Max.useSoftPicker, false);
+
+  assert.equal(clampEngineElo(200), 400);
+  assert.equal(clampEngineElo(4500), 3200);
+  assert.equal(clampEngineElo(1725), 1725);
+  assert.equal(getEloTierLabel(1725), 'Club');
+
+  const sfCustom = getStockfishEloConfig(1725, 16);
+  assert.equal(sfCustom.limitStrength, true);
+  assert.equal(sfCustom.uciElo, 1725);
+  assert.equal(sfCustom.searchDepth, 12);
+
+  const lc0CustomMax = getLc0EloConfig(3200, 48);
+  assert.equal(lc0CustomMax.nodes, 48);
 });
 
-test('pickMoveForElo returns best move at GM/Max and selects calibrated alternative moves at lower Elo', () => {
+test('pickMoveForElo returns best move at GM/Max and selects bounded MultiPV moves at lower Elo without random blunders', () => {
   const startFen = new Chess().fen();
   const sampleAnalysis = {
     fen: startFen,
@@ -149,6 +168,6 @@ test('pickMoveForElo returns best move at GM/Max and selects calibrated alternat
   const clubPick = pickMoveForElo(startFen, sampleAnalysis, 1400, () => 0.99);
   assert.ok(clubPick && ['e4', 'd4', 'c4'].includes(clubPick.san));
 
-  const beginnerRandomPick = pickMoveForElo(startFen, sampleAnalysis, 600, () => 0.1);
-  assert.ok(beginnerRandomPick && beginnerRandomPick.from.length === 2);
+  const beginnerPick = pickMoveForElo(startFen, sampleAnalysis, 600, () => 0.1);
+  assert.ok(beginnerPick && ['e4', 'd4', 'c4'].includes(beginnerPick.san));
 });

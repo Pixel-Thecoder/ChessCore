@@ -21,13 +21,17 @@ import {
   type EngineAnalysisResult,
 } from '../../engine/chessEngine';
 import {
+  clampEngineElo,
   ENGINE_ELO_OPTIONS,
   formatEloBadge,
   getBuiltinEloConfig,
+  getEloTierLabel,
   getLc0EloConfig,
   getStockfishEloConfig,
+  isEngineEloPreset,
+  MAX_CUSTOM_ELO,
+  MIN_CUSTOM_ELO,
   pickMoveForElo,
-  type EngineEloPreset,
 } from '../../engine/eloCalibration';
 import { isLc0EnvironmentSupported, lc0Service } from '../../engine/lc0Service';
 import { stockfishService } from '../../engine/stockfishService';
@@ -103,10 +107,11 @@ export function PlayAnalyzeView({
   onSaveGame,
   onUpdateEnginePrefs,
 }: PlayAnalyzeViewProps) {
+  const [lc0RuntimeFallback, setLc0RuntimeFallback] = useState(false);
   const isLc0Supported = isLc0EnvironmentSupported();
   const isStockfish = enginePrefs.backend === 'stockfish';
   const isLc0 = enginePrefs.backend === 'lc0';
-  const lc0FallingBack = isLc0 && !isLc0Supported;
+  const lc0FallingBack = isLc0 && (!isLc0Supported || lc0RuntimeFallback);
   const activeEngineLabel = isLc0
     ? lc0FallingBack
       ? 'Stockfish 19 (Fallback)'
@@ -117,10 +122,14 @@ export function PlayAnalyzeView({
 
   const [playMode, setPlayMode] = useState<PlayMode>('engine');
   const [playerColor, setPlayerColor] = useState<'w' | 'b'>('w');
-  const [engineElo, setEngineElo] = useState<EngineEloPreset>(enginePrefs.elo);
-  const [stockfishDepth, setStockfishDepth] = useState<6 | 10 | 14 | 18>(enginePrefs.stockfishDepth);
-  const [lc0Nodes, setLc0Nodes] = useState<4 | 8 | 16 | 32>(enginePrefs.lc0Nodes);
+  const [engineElo, setEngineElo] = useState<number>(enginePrefs.elo);
+  const [stockfishDepth, setStockfishDepth] = useState<number>(enginePrefs.stockfishDepth);
+  const [lc0Nodes, setLc0Nodes] = useState<number>(enginePrefs.lc0Nodes);
   const [builtinDepth, setBuiltinDepth] = useState<1 | 2 | 3>(enginePrefs.builtinDepth);
+  const [showCustomPower, setShowCustomPower] = useState<boolean>(
+    () => !isEngineEloPreset(enginePrefs.elo)
+  );
+  const [eloDraft, setEloDraft] = useState<string>(String(enginePrefs.elo));
   const [timeControl, setTimeControl] = useState<TimeControlId>('5+0');
   const [flipped, setFlipped] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -147,6 +156,7 @@ export function PlayAnalyzeView({
 
   useEffect(() => {
     setEngineElo(enginePrefs.elo);
+    setEloDraft(String(enginePrefs.elo));
     setStockfishDepth(enginePrefs.stockfishDepth);
     setLc0Nodes(enginePrefs.lc0Nodes);
     setBuiltinDepth(enginePrefs.builtinDepth);
@@ -281,8 +291,15 @@ export function PlayAnalyzeView({
     return { over: false, headline: '', detail: '' };
   }, [liveChess, flaggedWinner]);
 
-  // Run engine analysis asynchronously on viewed position
+  // Run engine analysis asynchronously on viewed position (skip while engine is computing its reply)
   useEffect(() => {
+    const waitingForEngineReply =
+      playMode === 'engine' && isViewingLive && !gameStatus.over && liveChess.turn() !== playerColor;
+    if (waitingForEngineReply) {
+      setIsAnalyzing(false);
+      return;
+    }
+
     let cancelled = false;
     setIsAnalyzing(true);
 
@@ -308,9 +325,12 @@ export function PlayAnalyzeView({
             if (cancelled) return;
             setAnalysis(partial);
             updateSnapshotsEval(partial.evalCp);
-          }
+          },
+          1.359,
+          { depth: stockfishDepth }
         );
         if (cancelled) return;
+        setLc0RuntimeFallback(Boolean(lc0Service.lastFallbackReason));
         setAnalysis(result);
         setIsAnalyzing(false);
         updateSnapshotsEval(result.evalCp);
@@ -347,7 +367,7 @@ export function PlayAnalyzeView({
         stockfishService.cancelCurrent();
       }
     };
-  }, [activeSnapshot.fen, isLc0, isStockfish, lc0Nodes, stockfishDepth, builtinDepth, enginePrefs.multiPv, viewPly]);
+  }, [activeSnapshot.fen, isLc0, isStockfish, lc0Nodes, stockfishDepth, builtinDepth, enginePrefs.multiPv, viewPly, playMode, isViewingLive, gameStatus.over, liveChess, playerColor]);
 
   // Clock countdown tick (active once at least 1 move is played and game isn't over)
   useEffect(() => {
@@ -430,14 +450,24 @@ export function PlayAnalyzeView({
 
       if (isLc0 && !lc0FallingBack) {
         const lc0Cfg = getLc0EloConfig(engineElo, lc0Nodes);
+        const sfFallbackCfg = getStockfishEloConfig(engineElo, stockfishDepth);
         const res = await lc0Service.analyzeWithLc0(
           latestSnapshot.fen,
           lc0Cfg.nodes,
           lc0Cfg.multiPv,
           undefined,
-          lc0Cfg.policyTemp
+          lc0Cfg.policyTemp,
+          {
+            limitStrength: sfFallbackCfg.limitStrength,
+            uciElo: sfFallbackCfg.uciElo,
+            skillLevel: sfFallbackCfg.skillLevel,
+            depth: sfFallbackCfg.searchDepth,
+          }
         );
-        chosenMove = lc0Cfg.useSoftPicker
+        const fellBack = Boolean(lc0Service.lastFallbackReason);
+        if (fellBack) setLc0RuntimeFallback(true);
+        const shouldUseSoftPicker = fellBack ? sfFallbackCfg.useSoftPicker : lc0Cfg.useSoftPicker;
+        chosenMove = shouldUseSoftPicker
           ? pickMoveForElo(latestSnapshot.fen, res, engineElo)
           : res.bestMove;
       } else if (isStockfish || lc0FallingBack) {
@@ -735,19 +765,28 @@ export function PlayAnalyzeView({
               <span>Elo</span>
               <select
                 aria-label="Engine Elo rating"
-                value={engineElo}
+                value={isEngineEloPreset(engineElo) ? String(engineElo) : 'custom'}
                 onChange={(e) => {
-                  const nextElo = Number(e.target.value) as EngineEloPreset;
+                  if (e.target.value === 'custom') {
+                    setShowCustomPower(true);
+                    return;
+                  }
+                  const nextElo = clampEngineElo(e.target.value);
                   setEngineElo(nextElo);
                   onUpdateEnginePrefs?.({ ...enginePrefs, elo: nextElo });
                 }}
                 className="bg-transparent font-mono font-semibold text-[#70B58B] focus:outline-none"
               >
                 {ENGINE_ELO_OPTIONS.map((opt) => (
-                  <option key={opt.elo} value={opt.elo} className="bg-[#181B20] text-[#F4F4F4]">
+                  <option key={opt.elo} value={String(opt.elo)} className="bg-[#181B20] text-[#F4F4F4]">
                     {opt.label}
                   </option>
                 ))}
+                <option value="custom" className="bg-[#181B20] text-[#70B58B]">
+                  {isEngineEloPreset(engineElo)
+                    ? 'Custom Power…'
+                    : `Custom (${engineElo} · ${getEloTierLabel(engineElo)})`}
+                </option>
               </select>
             </label>
           )}
@@ -758,31 +797,53 @@ export function PlayAnalyzeView({
               <select
                 aria-label="Lc0 search nodes"
                 value={lc0Nodes}
-                onChange={(e) => setLc0Nodes(Number(e.target.value) as 4 | 8 | 16 | 32)}
+                onChange={(e) => {
+                  const nextNodes = Math.max(1, Math.min(64, Number(e.target.value) || 8));
+                  setLc0Nodes(nextNodes);
+                  onUpdateEnginePrefs?.({ ...enginePrefs, lc0Nodes: nextNodes });
+                }}
                 className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
               >
                 <option value={4} className="bg-[#181B20]">4 (Fast)</option>
                 <option value={8} className="bg-[#181B20]">8 (Balanced)</option>
                 <option value={16} className="bg-[#181B20]">16 (Deep)</option>
                 <option value={32} className="bg-[#181B20]">32 (Master)</option>
+                {![4, 8, 16, 32].includes(lc0Nodes) && (
+                  <option value={lc0Nodes} className="bg-[#181B20]">
+                    {lc0Nodes} (Custom)
+                  </option>
+                )}
               </select>
             ) : isStockfish || lc0FallingBack ? (
               <select
                 aria-label="Stockfish search depth"
                 value={stockfishDepth}
-                onChange={(e) => setStockfishDepth(Number(e.target.value) as 6 | 10 | 14 | 18)}
+                onChange={(e) => {
+                  const nextDepth = Math.max(1, Math.min(22, Number(e.target.value) || 10));
+                  setStockfishDepth(nextDepth);
+                  onUpdateEnginePrefs?.({ ...enginePrefs, stockfishDepth: nextDepth });
+                }}
                 className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
               >
                 <option value={6} className="bg-[#181B20]">6 (Fast)</option>
                 <option value={10} className="bg-[#181B20]">10 (Balanced)</option>
                 <option value={14} className="bg-[#181B20]">14 (Deep)</option>
                 <option value={18} className="bg-[#181B20]">18 (Master)</option>
+                {![6, 10, 14, 18].includes(stockfishDepth) && (
+                  <option value={stockfishDepth} className="bg-[#181B20]">
+                    {stockfishDepth} (Custom)
+                  </option>
+                )}
               </select>
             ) : (
               <select
                 aria-label="Engine search depth"
                 value={builtinDepth}
-                onChange={(e) => setBuiltinDepth(Number(e.target.value) as 1 | 2 | 3)}
+                onChange={(e) => {
+                  const nextDepth = Number(e.target.value) as 1 | 2 | 3;
+                  setBuiltinDepth(nextDepth);
+                  onUpdateEnginePrefs?.({ ...enginePrefs, builtinDepth: nextDepth });
+                }}
                 className="bg-transparent font-mono font-semibold text-[#F4F4F4] focus:outline-none"
               >
                 <option value={1} className="bg-[#181B20]">1 (Fast)</option>
@@ -791,6 +852,19 @@ export function PlayAnalyzeView({
               </select>
             )}
           </label>
+
+          <button
+            type="button"
+            aria-expanded={showCustomPower}
+            onClick={() => setShowCustomPower((v) => !v)}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              showCustomPower
+                ? 'border-[#70B58B] bg-[#70B58B]/15 text-[#70B58B]'
+                : 'border-[#F4F4F4]/10 bg-[#101214] text-[#A0A6AF] hover:border-[#F4F4F4]/25 hover:text-[#F4F4F4]'
+            }`}
+          >
+            Custom Power
+          </button>
 
           <label className="flex items-center gap-1.5 rounded-lg border border-[#F4F4F4]/10 bg-[#101214] px-2.5 py-1.5 text-xs text-[#A0A6AF]">
             <span>Clock</span>
@@ -868,6 +942,159 @@ export function PlayAnalyzeView({
           </button>
         </div>
       </div>
+
+      {/* Custom Power Drawer */}
+      {showCustomPower && (
+        <div className="mb-4 rounded-xl border border-[#70B58B]/30 bg-[#181B20] px-4 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-[240px] flex-1">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label htmlFor="custom-elo-slider" className="font-semibold text-[#F4F4F4]">
+                  Custom Opponent Elo
+                </label>
+                <span className="font-mono text-[#70B58B]">
+                  {formatEloBadge(engineElo)} · {getEloTierLabel(engineElo)}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                <input
+                  id="custom-elo-slider"
+                  type="range"
+                  min={MIN_CUSTOM_ELO}
+                  max={MAX_CUSTOM_ELO}
+                  step={25}
+                  value={engineElo}
+                  onChange={(e) => {
+                    const nextElo = clampEngineElo(e.target.value);
+                    setEngineElo(nextElo);
+                    setEloDraft(String(nextElo));
+                    onUpdateEnginePrefs?.({ ...enginePrefs, elo: nextElo });
+                  }}
+                  className="h-1.5 flex-1 cursor-pointer accent-[#70B58B]"
+                />
+                <input
+                  type="number"
+                  aria-label="Custom opponent Elo value"
+                  min={MIN_CUSTOM_ELO}
+                  max={MAX_CUSTOM_ELO}
+                  step={25}
+                  value={eloDraft}
+                  onChange={(e) => {
+                    const nextStr = e.target.value;
+                    setEloDraft(nextStr);
+                    const raw = Number(nextStr);
+                    if (Number.isFinite(raw) && raw >= MIN_CUSTOM_ELO && raw <= MAX_CUSTOM_ELO) {
+                      const nextElo = clampEngineElo(raw);
+                      setEngineElo(nextElo);
+                      onUpdateEnginePrefs?.({ ...enginePrefs, elo: nextElo });
+                    }
+                  }}
+                  onBlur={() => {
+                    const nextElo = clampEngineElo(eloDraft, engineElo);
+                    setEngineElo(nextElo);
+                    setEloDraft(String(nextElo));
+                    onUpdateEnginePrefs?.({ ...enginePrefs, elo: nextElo });
+                  }}
+                  className="w-20 rounded-md border border-[#F4F4F4]/15 bg-[#101214] px-2 py-1 text-center font-mono text-xs text-[#F4F4F4] focus:border-[#70B58B] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEngineElo(MAX_CUSTOM_ELO);
+                    setEloDraft(String(MAX_CUSTOM_ELO));
+                    onUpdateEnginePrefs?.({ ...enginePrefs, elo: MAX_CUSTOM_ELO });
+                  }}
+                  className="rounded-md border border-[#F4F4F4]/15 bg-[#20242A] px-2.5 py-1 font-mono text-xs text-[#F4F4F4] hover:border-[#70B58B]"
+                >
+                  Max
+                </button>
+              </div>
+            </div>
+
+            {isLc0 && !lc0FallingBack ? (
+              <div className="min-w-[220px] flex-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label htmlFor="custom-nodes-slider" className="font-semibold text-[#F4F4F4]">
+                    Custom Lc0 Search Nodes
+                  </label>
+                  <span className="font-mono text-[#82A9D6]">{lc0Nodes} nodes</span>
+                </div>
+                <div className="mt-2 flex items-center gap-3">
+                  <input
+                    id="custom-nodes-slider"
+                    type="range"
+                    min={1}
+                    max={64}
+                    step={1}
+                    value={lc0Nodes}
+                    onChange={(e) => {
+                      const nextNodes = Math.max(1, Math.min(64, Number(e.target.value) || 8));
+                      setLc0Nodes(nextNodes);
+                      onUpdateEnginePrefs?.({ ...enginePrefs, lc0Nodes: nextNodes });
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-[#82A9D6]"
+                  />
+                  <input
+                    type="number"
+                    aria-label="Custom Lc0 search nodes value"
+                    min={1}
+                    max={64}
+                    value={lc0Nodes}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      if (!Number.isFinite(raw)) return;
+                      const nextNodes = Math.max(1, Math.min(64, Math.round(raw)));
+                      setLc0Nodes(nextNodes);
+                      onUpdateEnginePrefs?.({ ...enginePrefs, lc0Nodes: nextNodes });
+                    }}
+                    className="w-16 rounded-md border border-[#F4F4F4]/15 bg-[#101214] px-2 py-1 text-center font-mono text-xs text-[#F4F4F4] focus:border-[#82A9D6] focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : isStockfish || lc0FallingBack ? (
+              <div className="min-w-[220px] flex-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label htmlFor="custom-depth-slider" className="font-semibold text-[#F4F4F4]">
+                    Custom Stockfish Search Depth
+                  </label>
+                  <span className="font-mono text-[#82A9D6]">d{stockfishDepth}</span>
+                </div>
+                <div className="mt-2 flex items-center gap-3">
+                  <input
+                    id="custom-depth-slider"
+                    type="range"
+                    min={1}
+                    max={22}
+                    step={1}
+                    value={stockfishDepth}
+                    onChange={(e) => {
+                      const nextDepth = Math.max(1, Math.min(22, Number(e.target.value) || 10));
+                      setStockfishDepth(nextDepth);
+                      onUpdateEnginePrefs?.({ ...enginePrefs, stockfishDepth: nextDepth });
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-[#82A9D6]"
+                  />
+                  <input
+                    type="number"
+                    aria-label="Custom Stockfish search depth value"
+                    min={1}
+                    max={22}
+                    value={stockfishDepth}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      if (!Number.isFinite(raw)) return;
+                      const nextDepth = Math.max(1, Math.min(22, Math.round(raw)));
+                      setStockfishDepth(nextDepth);
+                      onUpdateEnginePrefs?.({ ...enginePrefs, stockfishDepth: nextDepth });
+                    }}
+                    className="w-16 rounded-md border border-[#F4F4F4]/15 bg-[#101214] px-2 py-1 text-center font-mono text-xs text-[#F4F4F4] focus:border-[#82A9D6] focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {/* Main 2-column Workstation Grid */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">

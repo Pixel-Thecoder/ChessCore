@@ -8,6 +8,7 @@ import {
   type ArchitectureId,
   type PlatformId,
 } from '../utils/platform';
+import { selectPrimaryAsset } from '../utils/releases';
 import { PlatformIcon } from './ChessIcons';
 
 interface DownloadSectionProps {
@@ -161,7 +162,8 @@ export function DownloadSection({
             const isSelected = selectedPlatform === pid;
             const isDetected = detectedPlatform === pid;
             const assets = hasRelease && latest ? latest.assetsByPlatform[pid] : [];
-            const primaryAsset = assets[0] ?? null;
+            const primaryAsset = selectPrimaryAsset(assets, pid, detectedArch);
+            const secondaryAssets = primaryAsset ? assets.filter((a) => a.id !== primaryAsset.id) : assets;
 
             return (
               <div
@@ -210,15 +212,19 @@ export function DownloadSection({
                   {/* Live Verified Assets (only when published on GitHub) */}
                   {hasRelease && latest && (
                     <div className="mt-5 border-t border-[#F4F4F4]/8 pt-4">
-                      {assets.length > 0 ? (
+                      {assets.length > 0 && primaryAsset ? (
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between text-xs text-[#A0A6AF] tabular-nums">
-                            <span>Version {latest.version}</span>
-                            <span>{primaryAsset?.formattedSize}</span>
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#A0A6AF] tabular-nums">
+                            <span className="truncate">
+                              {latest.version} · {primaryAsset.packageLabel} ({primaryAsset.archLabel})
+                            </span>
+                            <span className="shrink-0 font-mono text-[#F4F4F4]">
+                              {primaryAsset.formattedSize}
+                            </span>
                           </div>
-                          {assets.length > 1 && (
+                          {secondaryAssets.length > 0 && (
                             <div className="space-y-1.5 pt-1">
-                              {assets.slice(1).map((asset) => (
+                              {secondaryAssets.map((asset) => (
                                 <a
                                   key={asset.id}
                                   href={asset.downloadUrl}
